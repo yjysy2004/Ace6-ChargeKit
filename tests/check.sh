@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Host-side checks (no device writes): shell syntax, profile parse, defaults.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MOD="$ROOT/src/module"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+
+echo "== shell syntax =="
+while IFS= read -r -d '' f; do
+    sh -n "$f" || fail "syntax: $f"
+done < <(find "$MOD" -name '*.sh' -type f -print0)
+
+echo "== module identity =="
+grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
+grep -qx 'name=Ace6 ChargeKit' "$MOD/module.prop" || fail "module name"
+grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
+grep -q '^version=v1\.0\.2-ace6\.' "$MOD/module.prop" || fail "module version"
+
+echo "== rules / switches =="
+python3 - "$MOD" <<'PY'
+from pathlib import Path
+import re, sys
+
+mod = Path(sys.argv[1])
+prof = (mod / "profiles/PLQ110.rule").read_text()
+common = (mod / "profiles/common.rule").read_text()
+cfg = (mod / "unthrottle/config.conf").read_text()
+svc = (mod / "unthrottle/service.sh").read_text()
+
+def section(text, name):
+    m = re.search(r"^\[" + re.escape(name) + r"\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+    assert m, f"missing section {name}"
+    return m.group(1)
+
+assert "[chg_boost]" not in prof, "chg_boost must be removed"
+for bad in ("14600", "0x3584", "UFCS 150W", "13.7A"):
+    assert bad not in prof, f"unexpected legacy value {bad}"
+
+pdqc = section(prof, "pdqc_27w")
+ufcs = section(prof, "ufcs120_pps65")
+assert re.search(r"^\s*default\s+on\s*$", pdqc, re.M), "pdqc_27w default"
+assert re.search(r"^\s*default\s+on\s*$", ufcs, re.M), "ufcs120_pps65 default"
+assert "pd-iclmax-ma = <3000>" in pdqc
+assert "qc-iclmax-ma = <3000>" in pdqc
+assert "input-power-mw = <2500 2500 7500 10000 15000 27000 27000>" in pdqc
+assert "curr_max_ma = <10950>" in ufcs
+assert "curr_max_ma = <6500>" in ufcs
+assert "input_curr_max_ma = <0x2ac6 0x00>" in ufcs
+assert "ufcs_strategy_normal_current = <10950>" in ufcs
+assert "ufcs_over_high_or_low_current = <10950>" in ufcs
+assert "pps_strategy_normal_current = <6500>" in ufcs
+assert "pps_over_high_or_low_current = <6500>" in ufcs
+assert "ufcs_full_" not in ufcs and "pps_full_" not in ufcs, "full voltage must stay stock"
+
+assert "default  off" in section(common, "rm_lcf")
+assert "default  off" in section(common, "ddrc")
+assert "default  off" in section(common, "lock_votes")
+
+assert "ENABLE=1" in cfg
+assert "SCREEN_RELAX=1" in cfg
+assert "THERMAL_RELAX=0" in cfg
+assert "BATT_TEMP_LIMIT=45" in cfg
+assert "USB_TEMP_LIMIT=50" in cfg
+assert "MAX_BATT_TEMP_LIMIT=48" in cfg
+assert "MAX_USB_TEMP_LIMIT=53" in cfg
+assert "SCREEN_RELAX" in svc and "THERMAL_RELAX" in svc
+assert "COOL_DOWN_VOTER" in svc
+print("rule/switch assertions: ok")
+PY
+
+echo "== obk profile parse =="
+cp "$MOD/bin/obk" "$TMP/obk"
+chmod 0755 "$TMP/obk"
+if [ "$(uname -m)" = "aarch64" ]; then
+    OBK=("$TMP/obk")
+elif command -v qemu-aarch64-static >/dev/null 2>&1; then
+    OBK=(qemu-aarch64-static "$TMP/obk")
+elif command -v qemu-aarch64 >/dev/null 2>&1; then
+    OBK=(qemu-aarch64 "$TMP/obk")
+else
+    echo "SKIP: no aarch64 runner/qemu; profile parse skipped"
+    OBK=()
+fi
+if [ "${#OBK[@]}" -gt 0 ]; then
+    set +e
+    "${OBK[@]}" --profiles "$MOD/profiles" --root "$TMP/root" --device PLQ110 \
+        --json prof list > "$TMP/prof.json" 2> "$TMP/obk.err"
+    rc=$?
+    set -e
+    echo "obk rc=$rc"
+    grep -q '"id":"pdqc_27w"' "$TMP/prof.json" || { cat "$TMP/prof.json" "$TMP/obk.err"; fail "pdqc_27w not parsed"; }
+    grep -q '"id":"ufcs120_pps65"' "$TMP/prof.json" || { cat "$TMP/prof.json" "$TMP/obk.err"; fail "ufcs120_pps65 not parsed"; }
+    grep -q '"id":"pdqc_27w".*"default":"on"' "$TMP/prof.json" || fail "pdqc default not on"
+    grep -q '"id":"ufcs120_pps65".*"default":"on"' "$TMP/prof.json" || fail "ufcs default not on"
+fi
+
+echo "ALL CHECKS PASSED"

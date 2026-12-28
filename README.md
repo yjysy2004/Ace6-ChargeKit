@@ -1,0 +1,179 @@
+# Ace6 ChargeKit
+
+一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 6.5A + 运行时策略票剥离**。
+
+- 作者：`yjysy2004`
+- 版本：`v1.0.2-ace6.6`
+- 适用机型：PLQ110（一加 Ace 6）
+- 状态：**实验性**。已完成主机侧构建/规则校验，**尚未做真机 dtbo 写入/回滚验证**。
+
+> 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
+> 首页先写清楚借鉴了谁，再写本仓库改了什么。
+
+## 借鉴与致谢
+
+本项目大量沿用、改写自以下开源项目：
+
+- **[SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) v1.0.2**
+  - 提供 dtbo 规则引擎、安装/AVB 处理、原厂快照与救砖备份、WebUI、`obk` 工具。
+  - 本仓库沿用其 `bin/obk`、规则格式、`profiles/` 结构和大部分启动脚本。
+- **[benbaobaoshigemi/oplus-charge-unthrottle](https://github.com/benbaobaoshigemi/oplus-charge-unthrottle) v2.1（fkhorae 增强版）**
+  - 提供 `/proc/oplus-votable` 运行时投票剥离的实现；本仓库把它的脚本放进 `src/module/unthrottle/`。
+  - 该项目基于酷安/社区作者 **「石板上回荡的」的 fkhorae v1.0** 改写。
+- 另外感谢一加/OPPO 开源内核与设备树，以及 `OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750` 提供的协议/充电实现参考。
+
+**重要：上游仓库没有附带 LICENSE 文件。** 版权归原作者所有；本仓库只是个人适配与测试，不代表原作者认可或背书。详见 [NOTICE.md](NOTICE.md)；如果原作者要求，请直接下架相关内容。
+
+## 本仓库改了什么
+
+- 重命名为 `Ace6 ChargeKit`，模块 ID：`ace6_charge_kit`，作者：`yjysy2004`。
+- 在 PLQ110 规则中新增、并在默认配置中启用：
+  - `pdqc_27w`：PD/QC 输入上限 3A（9V 下约 27W）；
+  - `ufcs120_pps65`：UFCS 上限 10.95A（11V 下约 120W），PPS 6.5A，CP 输入上限 10.95A。
+- **删除**了 battery-kit 上游的 `chg_boost`（UFCS 150W/14.6A、PPS 6.5A、CP 13.7A）档，避免误开和字段冲突。
+- 把 battery-kit 原本强制开启的 `rm_lcf`（移除 LCF）与 `ddrc`（深放解除）改成可选、默认关闭，保留原厂截止/放电保护。
+- 合并 unthrottle 运行时：
+  - `SCREEN_RELAX=1`（默认）：去掉亮屏/系统策略票（`HIDL`、`COOL_DOWN`、`STRATEGY`、`USER`、`LED_ON` 等）；
+  - `THERMAL_RELAX=0`（默认）：**保持原厂温控**，不剥离 `COOL_DOWN`/不停止 horae；
+  - `THERMAL_RELAX=1`：才剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；
+  - 温度上限超过 48/53 会被 `service.sh` 自动夹住。
+- 新增 `build.sh`、`tests/check.sh`、`tests/device-check.sh` 和 GitHub Actions CI。
+
+## 默认配置
+
+| 项目 | 默认 | 说明 |
+|---|---|---|
+| `pdqc_27w` | 开 | PD/QC 3A；`input-power-mw=27000`；CPA 协议表 PD/QC=27W |
+| `ufcs120_pps65` | 开 | UFCS 120W 上限、PPS 6.5A、CP 10.95A；不改满电电压/温控 |
+| `chg_boost` | 已删除 | 不存在 150W/14.6A / 13.7A CP 路径 |
+| `rm_lcf` | 关 | 保留原厂 LCF |
+| `ddrc` | 关 | 保留原厂深放截止 |
+| `lock_votes` | 关 | 由 unthrottle 负责策略票 |
+| `fake_temp` / `cv_daemon` / `batt_therm` | 关 | 不使用温度伪装/恒压守护/温区抬高 |
+| `SCREEN_RELAX` | 1 | 默认解除亮屏策略限流；设 0 恢复原厂开屏限流 |
+| `THERMAL_RELAX` | 0 | 默认原厂温控；设 1 才启用可调温度上限 |
+| unthrottle 温度兜底 | 45/50°C，最高 48/53°C | 仅 `THERMAL_RELAX=1` 时生效 |
+
+> PPS 的协议标签仍为 85（来自原规则），但 11V×6.5A 实际约 **71.5W**，不是 85W，更不是 120W。
+> UFCS 三方实际功率还取决于适配器 APDO；普通三方 UFCS 头通常只有 44W。
+
+## 开关配置
+
+安装后编辑：
+
+```text
+/data/adb/modules/ace6_charge_kit/unthrottle/config.conf
+```
+
+常用开关：
+
+```sh
+ENABLE=1          # 总开关；0=完全不动 voter
+SCREEN_RELAX=1    # 1=去亮屏/策略票；0=保留原厂开屏限流
+THERMAL_RELAX=0   # 0=原厂温控；1=启用温控解限
+BATT_TEMP_LIMIT=45
+USB_TEMP_LIMIT=50
+```
+
+- `THERMAL_RELAX=1` 时，温度上限最高只能到 `MAX_BATT_TEMP_LIMIT=48` / `MAX_USB_TEMP_LIMIT=53`。
+- 配置修改后约 1 秒轮询生效，无需重启。
+- 拔线、禁用模块、卸载会撤销本模块强制过的投票。
+- 修改温度或功率上限会显著增加发热与电池负荷，风险自担。
+
+## 工作原理
+
+- **DTBO（静态）**：`pdqc_27w` 与 `ufcs120_pps65` 通过 battery-kit 的规则引擎写入 dtbo 分区，开机由 OPLUS 充电模块读取。此过程需要写 dtbo，属于分区级修改，**不是 NoMount 挂载**。
+- **运行时（no system writes）**：unthrottle 通过 `/proc/oplus-votable` 强制投票结果，不写 `/system` 或 `/vendor`；拔线/禁用/卸载可恢复。
+- **不改 GKI Image**，也**不重建 `oplus_chg_v2.ko`**；当前方案不需要改内核 Image。
+
+## 安装与回滚
+
+安装前必须：
+
+1. 确认 bootloader 已解锁，并有可靠回刷路径；
+2. 用 battery-kit 的流程备份原厂 dtbo，并**把备份拷到电脑**；
+3. 确认没有同时安装旧版 `oplus-battery-kit` 或独立的 `oplus-charge-unthrottle`；
+4. 先在 PLQ110 / R2 环境确认模块 ID 与 dtbo 分区正常。
+
+安装后只读验证：
+
+```sh
+cat /sys/class/power_supply/usb/input_current_limit
+cat /sys/class/power_supply/usb/voltage_now
+cat /sys/class/power_supply/usb/current_now
+cat /sys/class/oplus_chg/common/adapter_power
+cat /sys/class/power_supply/battery/temp
+cat /proc/oplus-votable/WIRED_ICL/status
+cat /proc/oplus-votable/COOL_DOWN/status
+sh /data/adb/modules/ace6_charge_kit/tests/device-check.sh 2>/dev/null || true
+```
+
+（`tests/device-check.sh` 位于仓库，可按需 push 到设备执行；只读。）
+
+回滚：
+
+- 先断开充电器；
+- 在 WebUI 点「还原为原厂」，或刷 `obk-restore.zip` / fastboot 回刷原厂 dtbo；
+- unthrottle 设 `ENABLE=0` 或直接禁用/卸载模块；
+- **卸载模块不会自动还原 dtbo**，必须先还原 dtbo。
+
+## 构建
+
+```bash
+bash build.sh
+```
+
+输出：`dist/Ace6-ChargeKit-<version>.zip` 与 `.sha256`。
+
+说明：`src/module/bin/obk` 是上游 battery-kit 提供的预编译 aarch64 静态二进制；本仓库不再编译 `obk`，`build.sh` 做模块打包、版本校验和哈希。
+
+## 测试与兼容性
+
+```bash
+bash tests/check.sh     # 主机侧：shell 语法、规则解析、默认项、包结构
+sh tests/device-check.sh # 设备侧只读兼容性检查（需在手机上运行）
+```
+
+CI（`.github/workflows/ci.yml`）在 push / PR / 手动触发时执行：
+
+1. 安装 `qemu-user-static` 与 `zip`；
+2. 运行 `tests/check.sh`（aarch64 `obk` 经 qemu 解析 PLQ110 规则）；
+3. 运行 `build.sh`；
+4. 上传构建产物。
+
+**兼容性现状：**
+
+| 项目 | 状态 |
+|---|---|
+| PLQ110 规则解析 | 已通过主机侧验证 |
+| 模块 zip | 已通过主机侧构建/完整性校验 |
+| 真机 dtbo 写入/回滚 | **尚未验证** |
+| `SCREEN_RELAX` / `THERMAL_RELAX` 运行时行为 | 逻辑已实现，**待真机验证** |
+| 其它 OPLUS 机型 | 规则文件沿用 battery-kit 上游，未在此仓库验证 |
+
+## 风险与免责声明
+
+- 修改 dtbo 有变砖风险；写坏后手机内备份取不出来，必须提前拷贝到电脑。
+- 提高充电功率/温度墙会导致发热、电池加速衰减、鼓包、损坏甚至起火。
+- 本仓库与一加/OPPO 无关联，未获认可或授权；上游项目也无 LICENSE，版权归原作者。
+- 本仓库按“现状”提供，不附带任何担保；使用风险自担。
+
+## 目录
+
+```text
+.
+├── README.md
+├── NOTICE.md
+├── build.sh
+├── tests/
+│   ├── check.sh
+│   └── device-check.sh
+├── .github/workflows/ci.yml
+└── src/module/          # 模块实际内容
+    ├── module.prop
+    ├── customize.sh / service.sh / uninstall.sh
+    ├── bin/obk
+    ├── profiles/
+    ├── unthrottle/
+    └── webroot/
+```
