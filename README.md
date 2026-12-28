@@ -105,10 +105,9 @@ cat /sys/class/oplus_chg/common/adapter_power
 cat /sys/class/power_supply/battery/temp
 cat /proc/oplus-votable/WIRED_ICL/status
 cat /proc/oplus-votable/COOL_DOWN/status
-sh /data/adb/modules/ace6_charge_kit/tests/device-check.sh 2>/dev/null || true
+# 设备侧检查脚本在仓库 tests/device-check.sh，可 adb push 到手机后运行：
+# sh /data/local/tmp/device-check.sh
 ```
-
-（`tests/device-check.sh` 位于仓库，可按需 push 到设备执行；只读。）
 
 回滚：
 
