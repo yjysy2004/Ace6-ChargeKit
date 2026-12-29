@@ -181,6 +181,34 @@ const VOTER = {
   MAX_VOTER: '最大上限', DEBUG_FORCE_CLIENT: '运行时强制：取剩余票最小值',
 };
 
+function protocolOf(s) {
+  const ss = String(s.session || '').toLowerCase();
+  if (ss === 'ufcs') return 'UFCS';
+  if (ss === 'pps') return 'PPS';
+  if (ss === 'svooc' || ss === 'vooc') return 'SVOOC / VOOC';
+  const raw = String(s.usb_type || s.type || '');
+  const m = raw.match(/\[([A-Z0-9_]+)\]/);
+  const sel = (m ? m[1] : raw).toUpperCase();
+  if (sel.includes('PPS')) return 'PD/PPS';
+  if (sel.includes('PD')) return 'PD';
+  if (sel.includes('DCP') || sel.includes('CDP') || sel.includes('HVDCP')) {
+    const p = num(s.cpa_power) || 0;
+    if (p >= 80000) return 'SVOOC / VOOC';
+    return 'QC / DCP';
+  }
+  return sel || '未知';
+}
+
+async function portInfo() {
+  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done");
+  const o = {};
+  String(r.stdout || '').trim().split('\n').forEach((line) => {
+    const i = line.indexOf('=');
+    if (i > 0) o[line.slice(0, i)] = line.slice(i + 1);
+  });
+  return o;
+}
+
 const INFO = [
   ['电池型号', (s) => s.battery_type || '--'],
   ['生产日期', (s) => s.manu_date || '--'],
@@ -189,9 +217,20 @@ const INFO = [
   ['深放计数', (s) => fmt(s.deep_dischg, '')],
   ['充电状态', (s) => s.status || '--'],
   ['充电器',   (s) => (s.usb_online === 1 ? '已连接' : '未连接')],
-  ['协商功率', (s) => fmt(s.cpa_power, ' W', 1000)],
-  ['快充会话', (s) => (s.session === 'ufcs' ? 'UFCS' : s.session === 'pps' ? 'PPS' : '无')],
-  ['快充限流', (s) => (num(s.limit_ma) > 0
+  ['协议', (s) => protocolOf(s)],
+  ['握手功率', (s) => fmt(s.cpa_power, ' W', 1000)],
+  ['实时功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000)],
+  ['OPLUS 快充会话', (s) => {
+    const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'};
+    const sess = m[String(s.session || '').toLowerCase()];
+    if (sess) return sess;
+    const pr = protocolOf(s);
+    if (pr === 'SVOOC / VOOC') return 'VOOC/SVOOC';
+    if (pr === 'PD' || pr === 'PD/PPS' || pr === 'QC / DCP') return '无（PD/QC 走普通会话）';
+    return '无';
+  }],
+  ['OPLUS 快充限流', (s) => (num(s.limit_ma) > 0
       ? s.limit_ma + ' mA (' + (VOTER[s.limit_by] || s.limit_by || '--') + ')' : '--')],
   ['充满预计', (s) => (num(s.time_to_full) > 0
       ? Math.round(s.time_to_full / 60) + ' 分钟' : '--')],
@@ -738,6 +777,8 @@ function banner() {
 async function tick() {
   const s = await obkJson('batt status');
   if (s) {
+    const p = await portInfo();
+    Object.assign(s, p || {});
     S.status = s;
     renderRing(s);
     renderMetrics(s);
