@@ -171,7 +171,9 @@ while true; do
         log "已恢复 horae（温控解限关闭）"
     fi
 
-    if [ "$tr" = "1" ]; then
+    # 开屏解限应作用于运行时限流：SCREEN_RELAX=1 也剥 COOL_DOWN 票。
+    # THERMAL_RELAX 仍单独控制温度上限、horae 和 BATT_TEMP 保护。
+    if [ "$tr" = "1" ] || [ "$sr" = "1" ]; then
         apply COOL_DOWN    "$LIFT_COOL_DOWN"    0                 "$NEUTRAL_COOL_DOWN"
     else
         is_forced_by_us COOL_DOWN && unforce COOL_DOWN
@@ -189,11 +191,16 @@ while true; do
         vooc_lift=""; pps_lift=""; ufcs_lift=""; fcc_lift=""; dis_lift=""
         icl_lift=""
     fi
-    if [ "$tr" = "1" ]; then
+    if [ "$tr" = "1" ] || [ "$sr" = "1" ]; then
         case " $icl_lift " in *" COOL_DOWN_VOTER "*) : ;; *) icl_lift="${icl_lift:+$icl_lift }COOL_DOWN_VOTER" ;; esac
     else
-        # 温控解限关闭：COOL_DOWN_VOTER 继续按原厂温控参与 ICL 选举
+        # 开屏/温控解限都关闭：COOL_DOWN_VOTER 继续按原厂温控参与 ICL 选举
         icl_lift=$(printf '%s\n' "$icl_lift" | sed 's/COOL_DOWN_VOTER//g')
+    fi
+    if [ "$sr" = "1" ] || [ "$tr" = "1" ]; then
+        case " $ufcs_lift " in *" COOL_DOWN_VOTER "*) : ;; *) ufcs_lift="${ufcs_lift:+$ufcs_lift }COOL_DOWN_VOTER" ;; esac
+    else
+        ufcs_lift=$(printf '%s\n' "$ufcs_lift" | sed 's/COOL_DOWN_VOTER//g')
     fi
 
     apply VOOC_CURR    "$vooc_lift"    "$CAP_VOOC_CURR"  ""

@@ -1,3 +1,15 @@
+# Ace6 充电模块 v1.1.2-ace6.13（开屏运行时限流修复）
+
+> 在 `v1.1.1-ace6.12` 基础上修复 `SCREEN_RELAX=1` 没有真正剥 `COOL_DOWN` 的问题；仓库发布模拟通过后再转正式。
+
+## 修复
+
+- **开屏解限真正作用于运行时限流**：`SCREEN_RELAX=1` 现在会剥 `COOL_DOWN` 的 `USER_VOTER`，并把 `COOL_DOWN_VOTER` 从 `UFCS_CURR` / `WIRED_ICL` 的保留票中移除；`SCREEN_RELAX=0` 才恢复原厂开屏限流。
+- `THERMAL_RELAX` 继续独立控制温度上限、horae 和 `BATT_TEMP` 等温控票；`THERMAL_RELAX=0` 不改温度阈值、不停 horae。
+- 说明：实际电流还受 `SPEC_VOTER` 等其他票限制；如果 `COOL_DOWN` 已为 0 而 `WIRED_ICL` 仍有 `SPEC_VOTER=2000`，那不属于开屏票，需要另查规格/充电器路径。
+
+---
+
 # Ace6 充电模块 v1.1.1-ace6.12（R2 识别与限流说明修复正式版）
 
 > 仓库发布模拟已通过（run `52495925506`，`REHEARSAL_OK`）；本版替代 `v1.1.0-ace6.11` 成为正式版。真机 dtbo 写入/AVB/充电曲线仍未实机验证，刷前必须备份。
