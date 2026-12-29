@@ -85,6 +85,28 @@
         </div>
         <div id="rt-list" class="switch-list"></div>
       </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <h2>开屏与温控解限</h2>
+          <span class="tag ok">即时生效</span>
+        </div>
+        <div id="ut-list" class="switch-list"></div>
+        <div class="form" id="ut-temp">
+          <label>电池温度上限<em>BATT_TEMP_LIMIT (35–48°C)</em></label>
+          <input id="ut-batt" type="number" min="35" max="48" step="1" inputmode="numeric">
+          <label>尾插温度上限<em>USB_TEMP_LIMIT (35–53°C)</em></label>
+          <input id="ut-usb" type="number" min="35" max="53" step="1" inputmode="numeric">
+        </div>
+        <div class="apply-bar">
+          <span class="hint">仅 THERMAL_RELAX=1 时生效；最高 48/53°C。</span>
+          <button id="ut-save" class="primary" type="button">保存温度上限</button>
+        </div>
+        <p class="hint">
+          SCREEN_RELAX=1 解除开屏/系统策略限流；THERMAL_RELAX=0 保持原厂温控。
+          这两个开关与上面的「解除系统充电限流」不是同一项。
+        </p>
+      </div>
     </section>
 
     <!-- ------------------------------------------------ 恒压 -->

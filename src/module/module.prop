@@ -1,6 +1,6 @@
 id=ace6_charge_kit
 name=Ace6 ChargeKit
-version=v1.0.2-ace6.7
-versionCode=10
+version=v1.0.2-ace6.8
+versionCode=11
 author=yjysy2004
 description=Ace6: PD/QC 27W + UFCS 120W + PPS 6.5A + unthrottle runtime; based on SkyBlue997/oplus-battery-kit and benbaobaoshigemi/oplus-charge-unthrottle

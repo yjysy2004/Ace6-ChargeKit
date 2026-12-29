@@ -13,6 +13,11 @@ echo "== shell syntax =="
 while IFS= read -r -d '' f; do
     sh -n "$f" || fail "syntax: $f"
 done < <(find "$MOD" -name '*.sh' -type f -print0)
+if command -v node >/dev/null 2>&1; then
+    node --check "$MOD/webroot/app.js" || fail "webroot/app.js syntax"
+else
+    echo "SKIP: node not available; WebUI JS syntax not checked"
+fi
 
 echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
@@ -70,8 +75,22 @@ assert "MAX_BATT_TEMP_LIMIT=48" in cfg
 assert "MAX_USB_TEMP_LIMIT=53" in cfg
 assert "SCREEN_RELAX" in svc and "THERMAL_RELAX" in svc
 assert "COOL_DOWN_VOTER" in svc
+assert 'id="ut-list"' in (mod / "webroot/index.html").read_text()
+assert 'ut-save' in (mod / "webroot/app.js").read_text()
+assert 'SCREEN_RELAX' in (mod / "webroot/app.js").read_text()
 print("rule/switch assertions: ok")
 PY
+
+echo "== unthrottle config helper =="
+UT="$TMP/ut"
+mkdir -p "$UT"
+cp "$MOD/unthrottle/ui-config.sh" "$MOD/unthrottle/config.conf" "$UT/"
+sh "$UT/ui-config.sh" get | grep -qx 'SCREEN_RELAX=1' || fail "ui-config get"
+sh "$UT/ui-config.sh" set SCREEN_RELAX 0 >/dev/null || fail "ui-config set toggle"
+grep -qx 'SCREEN_RELAX=0' "$UT/config.conf" || fail "ui-config persisted toggle"
+sh "$UT/ui-config.sh" set BATT_TEMP_LIMIT 49 >/dev/null 2>&1 && fail "ui-config range upper"
+sh "$UT/ui-config.sh" set BATT_TEMP_LIMIT 47 >/dev/null || fail "ui-config temp"
+grep -qx 'BATT_TEMP_LIMIT=47' "$UT/config.conf" || fail "ui-config persisted temp"
 
 echo "== obk profile parse =="
 cp "$MOD/bin/obk" "$TMP/obk"

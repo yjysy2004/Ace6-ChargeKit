@@ -100,8 +100,8 @@
   warn     温度墙的高温档需要此项配合才会走到
 
 [lock_votes]
-  title    解除系统充电限流
-  desc     把系统下发的充电限流置为不限并收回写权限，防止系统改回
+  title    解除系统充电限流（非开屏开关）
+  desc     锁定系统下发的充电限流；开屏解限请用 unthrottle 的 SCREEN_RELAX，建议保持关闭
   kind     runtime
   default  off
   reboot   no

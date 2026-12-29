@@ -59,6 +59,10 @@
 
 ## 开关配置
 
+WebUI「功能」页的「开屏与温控解限」卡片提供：总开关 `ENABLE`、开屏 `SCREEN_RELAX`、温控 `THERMAL_RELAX`、停止 horae `STOP_HORAE`，以及电池/尾插温度上限输入。
+
+也可以直接编辑：
+
 安装后编辑：
 
 ```text

@@ -124,6 +124,8 @@ const S = {
   dtbo: {},        /* prof list 的整体信息：是否原厂内容、基线来源、是否处于已还原状态 */
   cfg: {},
   def: {},
+  ut: { ENABLE: '1', SCREEN_RELAX: '1', THERMAL_RELAX: '0',
+        STOP_HORAE: '1', BATT_TEMP_LIMIT: '45', USB_TEMP_LIMIT: '50' },
   pending: {},     /* 界面上拨动过、还没写入的开关 */
   busy: {},        /* 正在执行的运行时开关，值是目标状态 */
   gen: 0,          /* 每次改动或读取都加一，用来丢弃过期的读取结果 */
@@ -368,6 +370,82 @@ function runtimeCmd(id, on) {
   if (id === 'lock_votes') return 'batt lockvotes ' + (on ? 'on' : 'off');
   if (id === 'cv_daemon')  return 'daemon ' + (on ? 'start' : 'stop');
   return '';
+}
+
+/* unthrottle 的开关不在 obk 的 profile 里，走独立的受限配置脚本 */
+const UT_KEYS = [
+  ['ENABLE', '启用 unthrottle', '总开关；关闭后不剥离任何策略票'],
+  ['SCREEN_RELAX', '解除开屏限流', '1=去亮屏/系统策略票；0=恢复原厂开屏限流'],
+  ['THERMAL_RELAX', '温控解限', '0=原厂温控（默认）；1=启用温度上限并剥离温控票'],
+  ['STOP_HORAE', '温控解限时停止 horae', '只在 THERMAL_RELAX=1 时生效'],
+];
+
+function renderUnthrottle() {
+  const box = $('#ut-list');
+  if (!box) return;
+  box.textContent = '';
+  UT_KEYS.forEach(([key, title, desc]) => {
+    const row = el('div', 'row');
+    const main = el('div', 'row-main');
+    const t = el('div', 'row-title');
+    t.appendChild(el('strong', null, title));
+    main.appendChild(t);
+    main.appendChild(el('div', 'row-desc', desc));
+    row.appendChild(main);
+    const sw = el('button', 'sw');
+    sw.setAttribute('role', 'switch');
+    sw.setAttribute('aria-checked', String(S.ut[key] === '1'));
+    sw.setAttribute('aria-label', title);
+    sw.onclick = () => onToggleUnthrottle(key, sw);
+    row.appendChild(sw);
+    box.appendChild(row);
+  });
+  const b = $('#ut-batt'), u = $('#ut-usb');
+  if (b) b.value = S.ut.BATT_TEMP_LIMIT || '45';
+  if (u) u.value = S.ut.USB_TEMP_LIMIT || '50';
+}
+
+async function loadUnthrottle() {
+  const r = await shell('sh ' + MOD + '/unthrottle/ui-config.sh get');
+  if (r.code === 0) {
+    r.stdout.split('\n').forEach((line) => {
+      const i = line.indexOf('=');
+      if (i > 0) S.ut[line.slice(0, i)] = line.slice(i + 1).trim();
+    });
+  }
+  renderUnthrottle();
+}
+
+async function onToggleUnthrottle(key, sw) {
+  if (!UT_KEYS.some((x) => x[0] === key)) return;
+  const next = sw.getAttribute('aria-checked') !== 'true';
+  sw.disabled = true;
+  const r = await exclusive(() =>
+    shell('sh ' + MOD + '/unthrottle/ui-config.sh set ' + key + ' ' + (next ? 1 : 0)));
+  if (r.code === 0) {
+    S.ut[key] = next ? '1' : '0';
+    toast(key + ' 已' + (next ? '开启' : '关闭'));
+  } else {
+    toast('保存失败：' + errLine(r, '无法写入 unthrottle 配置'));
+  }
+  await loadUnthrottle();
+}
+
+async function saveUtTemp() {
+  const b = ($('#ut-batt').value || '').trim();
+  const u = ($('#ut-usb').value || '').trim();
+  if (!okNum(b) || !okNum(u)) { toast('温度上限必须是整数'); return; }
+  if (+b < 35 || +b > 48) { toast('电池温度上限需在 35–48°C'); return; }
+  if (+u < 35 || +u > 53) { toast('尾插温度上限需在 35–53°C'); return; }
+  const r = await exclusive(async () => {
+    let x = await shell('sh ' + MOD + '/unthrottle/ui-config.sh set BATT_TEMP_LIMIT ' + String(+b));
+    if (x.code !== 0) return x;
+    x = await shell('sh ' + MOD + '/unthrottle/ui-config.sh set USB_TEMP_LIMIT ' + String(+u));
+    return x;
+  });
+  if (r.code === 0) toast('温度上限已保存');
+  else toast('保存失败：' + errLine(r, '无法写入温度上限'));
+  await loadUnthrottle();
 }
 
 function onToggle(sec, sw) {
@@ -695,6 +773,8 @@ async function boot() {
   bindTabs();
   $('#refresh').onclick = async () => {
     await loadSections();
+    await loadCfg();
+    await loadUnthrottle();
     await tick();
     toast('已刷新');
   };
@@ -733,6 +813,7 @@ async function boot() {
   };
   $('#revert').onclick  = doRevert;
   $('#cv-save').onclick = saveCv;
+  $('#ut-save').onclick = saveUtTemp;
   $('#cv-reset').onclick = async () => {
     CV.forEach(([k]) => { $('#cv-' + k).value = cvDef(k); });
     toast('已填回默认值，仍需点保存');
@@ -753,6 +834,7 @@ async function boot() {
 
   await loadSections();
   await loadCfg();
+  await loadUnthrottle();
   await tick();
   S.timer = setInterval(tick, POLL);
   document.addEventListener('visibilitychange', () => {
