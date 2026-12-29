@@ -1,0 +1,44 @@
+name: Release module
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install host test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user zip
+
+      - name: Verify tag matches module version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version=//p' src/module/module.prop | head -n 1)"
+          test "${GITHUB_REF_NAME}" = "$version"
+
+      - name: Static checks and build
+        run: |
+          bash tests/check.sh
+          bash build.sh
+
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/Ace6-ChargeKit-"${GITHUB_REF_NAME}".zip \
+            dist/Ace6-ChargeKit-"${GITHUB_REF_NAME}".zip.sha256 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Ace6 ChargeKit ${GITHUB_REF_NAME}" \
+            --notes-file RELEASE-NOTES.md \
+            --prerelease
