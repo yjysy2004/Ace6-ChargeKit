@@ -39,6 +39,6 @@ jobs:
             dist/Ace6-ChargeKit-"${GITHUB_REF_NAME}".zip \
             dist/Ace6-ChargeKit-"${GITHUB_REF_NAME}".zip.sha256 \
             --repo "${GITHUB_REPOSITORY}" \
-            --title "Ace6 ChargeKit ${GITHUB_REF_NAME}" \
+            --title "Ace6 充电模块 ${GITHUB_REF_NAME}" \
             --notes-file RELEASE-NOTES.md \
             --prerelease

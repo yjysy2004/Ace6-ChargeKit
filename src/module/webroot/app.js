@@ -142,9 +142,9 @@ const METRICS = [
   { k: 'power',      t: '功率',   u: 'W', calc: (s) => {
       const v = num(s.vbat_mv), i = absOr(s.current_ma);
       return (v && v > 0 && i !== null) ? (v * i) / 1e6 : null; }, fix: 2 },
-  { k: 'temp_dc',    t: '温度',   u: 'C', calc: (s) => {
+  { k: 'temp_dc',    t: '温度',   u: '°C', calc: (s) => {
       const n = num(s.temp_dc); return (n === null || n <= -1000) ? null : n / 10; }, fix: 1 },
-  { k: 'fcc',        t: 'FCC',    u: 'mAh' },
+  { k: 'fcc',        t: '满充容量', u: 'mAh' },
   { k: 'rm',         t: '剩余',   u: 'mAh' },
   { k: 'cycle_count',t: '循环',   u: '' },
   { k: 'vbat_uv',    t: '关机电压', u: 'mV' },
@@ -177,6 +177,8 @@ const VOTER = {
   BATT_TEMP_VOTER: '电池温度', COOL_DOWN_VOTER: '系统温控', CABLE_MAX_VOTER: '线材',
   ADAPTER_IMAX_VOTER: '充电器', IMP_VOTER: '线路阻抗', SLOW_CHG_VOTER: '慢充设置',
   BATT_BAL_VOTER: '电池均衡', BATT_SOC_VOTER: '电量', LIMIT_FCL_VOTER: '限流策略',
+  HIDL_VOTER: '系统/HIDL', SPEC_VOTER: '规格上限', PD_PDO_ICL_VOTER: '充电器 PDO',
+  MAX_VOTER: '最大上限', DEBUG_FORCE_CLIENT: '运行时强制',
 };
 
 const INFO = [
@@ -255,7 +257,7 @@ function pushSeries(s) {
   add('temp', (t === null || t <= -1000) ? null : t / 10);
 }
 
-const CHART_UNIT = { power: 'W', current: 'mA', voltage: 'mV', temp: 'C' };
+const CHART_UNIT = { power: 'W', current: 'mA', voltage: 'mV', temp: '°C' };
 
 function drawChart() {
   const svg = $('#chart');
@@ -374,10 +376,10 @@ function runtimeCmd(id, on) {
 
 /* unthrottle 的开关不在 obk 的 profile 里，走独立的受限配置脚本 */
 const UT_KEYS = [
-  ['ENABLE', '启用 unthrottle', '总开关；关闭后不剥离任何策略票'],
-  ['SCREEN_RELAX', '解除开屏限流', '1=去亮屏/系统策略票；0=恢复原厂开屏限流'],
-  ['THERMAL_RELAX', '温控解限', '0=原厂温控（默认）；1=启用温度上限并剥离温控票'],
-  ['STOP_HORAE', '温控解限时停止 horae', '只在 THERMAL_RELAX=1 时生效'],
+  ['ENABLE', '启用运行时解限', '总开关；关闭后不剥离任何策略票'],
+  ['SCREEN_RELAX', '解除开屏限流', '开启=去掉亮屏/系统策略票；关闭=恢复原厂开屏限流'],
+  ['THERMAL_RELAX', '温控解限', '关闭=原厂温控（默认）；开启=启用温度上限并剥离温控票'],
+  ['STOP_HORAE', '温控解限时停止 horae 服务', '只在“温控解限”开启时生效'],
 ];
 
 function renderUnthrottle() {
@@ -424,9 +426,9 @@ async function onToggleUnthrottle(key, sw) {
     shell('sh ' + MOD + '/unthrottle/ui-config.sh set ' + key + ' ' + (next ? 1 : 0)));
   if (r.code === 0) {
     S.ut[key] = next ? '1' : '0';
-    toast(key + ' 已' + (next ? '开启' : '关闭'));
+    toast((UT_KEYS.find((x) => x[0] === key) || [key])[1] + ' 已' + (next ? '开启' : '关闭'));
   } else {
-    toast('保存失败：' + errLine(r, '无法写入 unthrottle 配置'));
+    toast('保存失败：' + errLine(r, '无法写入运行时解限配置'));
   }
   await loadUnthrottle();
 }

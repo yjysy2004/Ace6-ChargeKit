@@ -1,4 +1,4 @@
-# Ace6 ChargeKit v1.0.2-ace6.9
+# Ace6 充电模块 v1.0.2-ace6.10
 
 > **改版声明**：本包是 `SkyBlue997/oplus-battery-kit` v1.0.2 与 `benbaobaoshigemi/oplus-charge-unthrottle` v2.1（fkhorae 增强版）的 PLQ110 改版/二次适配，不是原创项目；核心机制归上游作者。详见仓库 README 与 NOTICE。
 一加 Ace 6（PLQ110）充电模块，基于：
@@ -24,8 +24,8 @@
 
 ## 文件
 
-- `Ace6-ChargeKit-v1.0.2-ace6.9.zip`：KernelSU/FinaSU 模块
-- `Ace6-ChargeKit-v1.0.2-ace6.9.zip.sha256`：校验文件
+- `Ace6-ChargeKit-v1.0.2-ace6.10.zip`：KernelSU/FinaSU 模块
+- `Ace6-ChargeKit-v1.0.2-ace6.10.zip.sha256`：校验文件
 
 ## 安装前
 

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Ace6 ChargeKit（改版）</title>
+<title>Ace6 充电模块（改版）</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div id="app">
   <header class="top">
     <div class="brand">
-      <h1>Ace6 <em>ChargeKit</em></h1>
+      <h1>Ace6 <em>充电模块</em></h1>
       <p id="subtitle">正在读取</p>
     </div>
     <button id="refresh" class="ghost" type="button">刷新</button>
@@ -68,7 +68,7 @@
 
       <div class="card">
         <div class="card-hd">
-          <h2>DTBO 功能</h2>
+          <h2>设备树（DTBO）功能</h2>
           <span class="tag">改动后需重启</span>
         </div>
         <div id="dtbo-list" class="switch-list"></div>
@@ -93,17 +93,17 @@
         </div>
         <div id="ut-list" class="switch-list"></div>
         <div class="form" id="ut-temp">
-          <label>电池温度上限<em>BATT_TEMP_LIMIT (35–48°C)</em></label>
+          <label>电池温度上限<em>35–48°C</em></label>
           <input id="ut-batt" type="number" min="35" max="48" step="1" inputmode="numeric">
-          <label>尾插温度上限<em>USB_TEMP_LIMIT (35–53°C)</em></label>
+          <label>尾插温度上限<em>35–53°C</em></label>
           <input id="ut-usb" type="number" min="35" max="53" step="1" inputmode="numeric">
         </div>
         <div class="apply-bar">
-          <span class="hint">仅 THERMAL_RELAX=1 时生效；最高 48/53°C。</span>
+          <span class="hint">仅“温控解限”开启时生效；最高 48/53°C。</span>
           <button id="ut-save" class="primary" type="button">保存温度上限</button>
         </div>
         <p class="hint">
-          SCREEN_RELAX=1 解除开屏/系统策略限流；THERMAL_RELAX=0 保持原厂温控。
+          “解除开屏限流”会去掉亮屏/系统策略票；“温控解限”关闭时保持原厂温控。
           这两个开关与上面的「解除系统充电限流」不是同一项。
         </p>
       </div>
@@ -153,9 +153,9 @@
       <div class="card">
         <h2>项目</h2>
         <dl class="kv">
-          <dt>名称</dt><dd>Ace6 ChargeKit（改版）</dd>
+          <dt>名称</dt><dd>Ace6 充电模块（改版）</dd>
           <dt>版本</dt><dd id="about-ver">--</dd>
-          <dt>许可</dt><dd>免费开源</dd>
+          <dt>许可证</dt><dd>免费开源</dd>
         </dl>
         <div class="repo">
           <span class="repo-url" id="repo-url">https://github.com/yjysy2004/Ace6-ChargeKit</span>

@@ -39,7 +39,7 @@ PART="/dev/block/bootdevice/by-name/dtbo${SLOT}"
 RULE="$(sed -n "s/^${MODEL}=//p" "$PROF/devices.map" 2>/dev/null | head -n 1)"
 
 ui_nl
-ui_print "  Ace6 ChargeKit"
+ui_print "  Ace6 充电模块"
 ui_print "  https://github.com/yjysy2004/Ace6-ChargeKit"
 ui_nl
 ui_print "  改版声明：这是 oplus-battery-kit 与 oplus-charge-unthrottle 的 PLQ110 改版/二次适配，不是原创项目。"
