@@ -204,6 +204,12 @@ function protocolOf(s) {
 }
 
 
+
+function inputAvailable(s) {
+  const pr = protocolOf(s);
+  return s.usb_online === 1 && (pr === 'PD' || pr === 'QC' || pr === 'PPS' || pr === 'PD/PPS');
+}
+
 function handshakeOf(s, pr) {
   /* PD/QC: USB PDO + 输入限流；UFCS/PPS/VOOC/SVOOC: OPLUS 协议功率（cpa_power） */
   if (pr === 'PD' || pr === 'QC') {
@@ -245,8 +251,8 @@ const INFO = [
     const h = handshakeOf(s, pr);
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
-  ['输入', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A · ' + ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }, (s) => s.usb_online === 1],
-  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000), (s) => s.usb_online === 1],
+  ['输入', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A · ' + ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }, (s) => inputAvailable(s)],
+  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000), (s) => inputAvailable(s)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
   ['OPLUS 快充会话', (s) => { const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'}; return m[String(s.session || '').toLowerCase()] || '--'; }, (s) => !!s.session],
   ['OPLUS 快充限流', (s) => (num(s.limit_ma) > 0 ? s.limit_ma + ' mA (' + (VOTER[s.limit_by] || s.limit_by || '--') + ')' : '--'), (s) => num(s.limit_ma) > 0],
@@ -304,7 +310,7 @@ function pushSeries(s) {
   const v = num(s.vbat_mv), i = absOr(s.current_ma), t = num(s.temp_dc);
   const p = (v !== null && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null;
   const uv = num(s.voltage_now), ui = num(s.current_now);
-  const ip = (s.usb_online === 1 && uv && uv > 0 && ui !== null) ? (uv * ui) / 1e12 : 0;
+  const ip = (inputAvailable(s) && uv && uv > 0 && ui !== null) ? (uv * ui) / 1e12 : 0;
   const add = (k, x) => {
     if (x === null) return;
     S.series[k].push(x);
@@ -795,6 +801,18 @@ function banner() {
   b.hidden = true;
 }
 
+
+function syncChartTabs(s) {
+  const btn = document.querySelector('#chart-pick button[data-k="input"]');
+  if (!btn) return;
+  const ok = inputAvailable(s);
+  btn.hidden = !ok;
+  if (!ok && S.chartKey === 'input') {
+    S.chartKey = 'power';
+    $$('#chart-pick button').forEach((b) => b.classList.toggle('on', b.dataset.k === 'power'));
+  }
+}
+
 async function tick() {
   const s = await obkJson('batt status');
   if (s) {
@@ -804,6 +822,7 @@ async function tick() {
     renderRing(s);
     renderMetrics(s);
     renderInfo(s);
+    syncChartTabs(s);
     pushSeries(s);
     drawChart();
     banner();

@@ -60,7 +60,7 @@
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">输入 = USB 电压 / 电流 / 功率；电池功率 = 2S 双电芯电压 × 串联电流（单电芯 vbat × 2）；未充电时输入/限流隐藏，输入功率曲线记 0，默认显示电池功率。差值主要是系统负载/损耗。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议（UFCS-oplus / VOOC-oplus / SVOOC-oplus）；UFCS、PPS、PD、QC 为通用协议。OPLUS 快充会话/限流只在会话真实出现时显示。</p>
+        <p class="hint">输入 = USB 电压 / 电流 / 功率，仅在 PD/QC/PPS 下显示；SVOOC/VOOC/UFCS 为私有/直充，USB 侧不代表实际输入，只看电池功率。电池功率 = 2S 双电芯电压 × 串联电流；未充电时隐藏输入，默认电池功率曲线。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议（UFCS-oplus / VOOC-oplus / SVOOC-oplus）；UFCS、PPS、PD、QC 为通用协议。OPLUS 快充会话/限流只在会话真实出现时显示。</p>
       </div>
     </section>
 
