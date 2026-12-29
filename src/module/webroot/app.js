@@ -129,8 +129,8 @@ const S = {
   pending: {},     /* 界面上拨动过、还没写入的开关 */
   busy: {},        /* 正在执行的运行时开关，值是目标状态 */
   gen: 0,          /* 每次改动或读取都加一，用来丢弃过期的读取结果 */
-  series: { power: [], current: [], voltage: [], temp: [] },
-  chartKey: 'power',
+  series: { input: [], power: [], current: [], voltage: [], temp: [] },
+  chartKey: 'input',
   timer: null,
 };
 
@@ -139,7 +139,7 @@ const S = {
 const METRICS = [
   { k: 'vbat_mv',    t: '电压',   u: 'mV' },
   { k: 'current_ma', t: '电流',   u: 'mA', calc: (s) => absOr(s.current_ma), fix: 0 },
-  { k: 'power',      t: '功率',   u: 'W', calc: (s) => {
+  { k: 'power',      t: '电池功率', u: 'W', calc: (s) => {
       const v = num(s.vbat_mv), i = absOr(s.current_ma);
       return (v && v > 0 && i !== null) ? (v * i) / 1e6 : null; }, fix: 2 },
   { k: 'temp_dc',    t: '温度',   u: '°C', calc: (s) => {
@@ -221,8 +221,8 @@ const INFO = [
   ['充电状态', (s) => s.status || '--'],
   ['充电器',   (s) => (s.usb_online === 1 ? '已连接' : '未连接')],
   ['协议', (s) => protocolOf(s)],
-  ['握手功率', (s) => { const v = num(s.voltage_max), c = num(s.current_max), l = num(s.input_current_limit); if (!v || !c) return '--'; const i = (l !== null && l > 0) ? Math.min(c, l) : c; return ((v * i) / 1e6).toFixed(1) + ' W（' + (v / 1e6).toFixed(0) + 'V/' + (i / 1e6).toFixed(1) + 'A）'; }],
-  ['输入功率', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['握手功率', (s) => { const v = num(s.voltage_max), c = num(s.current_max), l = num(s.input_current_limit); if (!v || !c) return '--'; const i = (l !== null && l > 0) ? Math.min(c, l) : c; return ((v * i) / 1e12).toFixed(1) + ' W（' + (v / 1e6).toFixed(0) + 'V/' + (i / 1e6).toFixed(1) + 'A）'; }],
+  ['输入功率', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && v > 0 && i !== null) ? ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }],
   ['输入电压 / 电流', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A' : '--'; }],
   ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
@@ -291,18 +291,21 @@ function renderRing(s) {
 function pushSeries(s) {
   const v = num(s.vbat_mv), i = absOr(s.current_ma), t = num(s.temp_dc);
   const p = (v !== null && v > 0 && i !== null) ? (v * i) / 1e6 : null;
+  const uv = num(s.voltage_now), ui = num(s.current_now);
+  const ip = (uv && uv > 0 && ui !== null) ? (uv * ui) / 1e12 : null;
   const add = (k, x) => {
     if (x === null) return;
     S.series[k].push(x);
     if (S.series[k].length > KEEP) S.series[k].shift();
   };
+  add('input', ip);
   add('power', p);
   add('current', i);
   add('voltage', v);
   add('temp', (t === null || t <= -1000) ? null : t / 10);
 }
 
-const CHART_UNIT = { power: 'W', current: 'mA', voltage: 'mV', temp: '°C' };
+const CHART_UNIT = { input: 'W', power: 'W', current: 'mA', voltage: 'mV', temp: '°C' };
 
 function drawChart() {
   const svg = $('#chart');

@@ -46,7 +46,8 @@
         <div class="card-hd">
           <h2>实时曲线</h2>
           <div class="seg" id="chart-pick">
-            <button class="on" data-k="power" type="button">功率</button>
+            <button class="on" data-k="input" type="button">输入功率</button>
+            <button data-k="power" type="button">电池功率</button>
             <button data-k="current" type="button">电流</button>
             <button data-k="voltage" type="button">电压</button>
             <button data-k="temp" type="button">温度</button>
@@ -59,7 +60,7 @@
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">握手功率按 USB 档位上限（voltage_max/current_max，并受输入限流约束）估算；CPA 上报功率是 OPLUS 协议表/适配器记录值，可能明显低于实际，例如 PD 9V/3A 时 CPA 仍报 18W。实际看“输入功率/输入电压电流/输入限流”和电池功率。</p>
+        <p class="hint">输入功率 = USB 电压 × 电流；电池功率 = 电池电压 × 电流，两者差值主要是系统负载/损耗。握手功率按 USB 档位上限（voltage_max/current_max，并受输入限流约束）估算；CPA 上报功率是 OPLUS 静态分类/记录值，PD 9V/3A 时仍可能报 18W。</p>
       </div>
     </section>
 
