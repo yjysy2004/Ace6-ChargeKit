@@ -5,7 +5,15 @@ CONF=$MODDIR/config.conf
 . "$MODDIR/common.sh"
 
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 5; done
-until [ -d "$VT/COOL_DOWN" ]; do sleep 2; done
+n=0
+while [ ! -d "$VT/COOL_DOWN" ] && [ "$n" -lt 60 ]; do
+    sleep 2
+    n=$((n + 1))
+done
+if [ ! -d "$VT/COOL_DOWN" ]; then
+    log "未发现 $VT/COOL_DOWN，当前内核/充电栈不支持 voter 剥离，退出"
+    exit 0
+fi
 
 BATT_Z=$(zone_of battery)
 USB_Z=$(zone_of usb_therm)

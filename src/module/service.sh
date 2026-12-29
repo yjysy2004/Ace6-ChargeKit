@@ -29,6 +29,11 @@ chmod 0755 "$OBK" 2>/dev/null
 O="$OBK --profiles $PROF --root $DATA"
 [ -x "$OBK" ] || { log "obk 不可执行"; exit 1; }
 
+RULE="$(sed -n 's/^RULE=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+[ -n "$RULE" ] && O="$O --device $RULE"
+ENV="$(sed -n 's/^ENV=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+log "环境: ${ENV:-未知} 规则: ${RULE:-自动}"
+
 get()   { $O cfg get "$1" 2>/dev/null; }
 on()    { [ "$(get "$1")" = "1" ]; }
 # 默认开启的开关：没有设置过也算开

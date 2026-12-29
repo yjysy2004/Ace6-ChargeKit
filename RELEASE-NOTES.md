@@ -1,3 +1,27 @@
+# Ace6 充电模块 v1.1.0-ace6.11（多环境自动匹配测试版）
+
+> 预发布测试版；正式版仍为 `v1.0.2-ace6.10`，不回退、不覆盖。
+
+## 本版改动
+
+- **自动匹配四种环境**：按内核版本和 dtbo 段数识别：
+  - 原厂 ROM/内核 + 原厂 dtbo（10 段）→ `stock`
+  - 我们的 R2 6.6.118 内核 + 原厂 dtbo（10 段）→ `r2`
+  - uwuAOSP 6.6.142 原厂内核 + uwu dtbo（12 段）→ `uwu`
+  - 我们的 uwu 6.6.142 FinaSU 内核 + uwu dtbo（12 段）→ `uwu`
+- uwu 原厂和我方 uwu FinaSU 充电栈相同（OPLUS `oplus_chg_v2` + `/proc/oplus-votable`），共用 `PLQ110` 规则；`uwu` 的 `HMBIRD_OGKI` 保持原样，`hm_gki` 默认关闭。
+- 新增机型别名：`OP6113L1`、`OP6113L1CN`、`ktm`、`ossi` → `PLQ110`。
+- 内核与 dtbo 不匹配（如 R2 内核 + uwu dtbo）或无法识别时，安装直接拒绝，不写 dtbo。
+- 安装时把 `ENV/KERNEL/DTBO_ENTRIES/RULE` 写入模块 `env.conf`，`service.sh` 会按选中的规则运行并记录环境。
+- unthrottle 增加 `/proc/oplus-votable/COOL_DOWN` 等待上限（120 秒），不支持 voter 的内核会记录后退出，不再无限等待。
+
+## 已验证 / 未验证
+
+- 已验证（host dry-run）：原厂 dtbo 规则 30/1940/10 处改动，uwu dtbo 36/2328/12 处改动；两次 AVB 打包模拟通过；`OP6113L1`/`ktm` 别名可选到规则；环境矩阵测试通过。
+- 尚未验证：真机 dtbo 写入、AVB 启动校验、uwu 上实际充电曲线与 `/proc/oplus-votable` 行为；刷前必须备份 dtbo。
+
+---
+
 # Ace6 充电模块 v1.0.2-ace6.10（正式版）
 
 > **改版声明**：本包是 `SkyBlue997/oplus-battery-kit` v1.0.2 与 `benbaobaoshigemi/oplus-charge-unthrottle` v2.1（fkhorae 增强版）的 PLQ110 改版/二次适配，不是原创项目；核心机制归上游作者。详见仓库 README 与 NOTICE。

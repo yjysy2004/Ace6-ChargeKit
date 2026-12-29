@@ -8,6 +8,8 @@
 
 [ -f "$MODPATH/lib/ui.sh" ] || abort "! 缺少 lib/ui.sh"
 . "$MODPATH/lib/ui.sh"
+[ -f "$MODPATH/lib/env.sh" ] || abort "! 缺少 lib/env.sh"
+. "$MODPATH/lib/env.sh"
 
 OBK="$MODPATH/bin/obk"
 PROF="$MODPATH/profiles"
@@ -34,9 +36,48 @@ json_flag() { echo "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([a-z]*\).*/\1/p" | hea
 # ------------------------------------------------------------- 机型 -----
 MODEL="$(getprop ro.product.vendor.name)"
 [ -n "$MODEL" ] || MODEL="$(getprop ro.product.name)"
+[ -n "$MODEL" ] || MODEL="$(getprop ro.product.device)"
+[ -n "$MODEL" ] || MODEL="$(getprop ro.product.vendor.device)"
 SLOT="$(getprop ro.boot.slot_suffix)"
 PART="/dev/block/bootdevice/by-name/dtbo${SLOT}"
+
+# 内核类型 + dtbo 段数决定环境；只读，不写分区。
+KERNEL_REL="$(uname -r 2>/dev/null)"
+KERNEL_ENV="$(kernel_env "$KERNEL_REL")"
+ENTRIES=""
+if [ -e "$PART" ]; then
+    ENTRIES="$($OBK --profiles "$PROF" --root "$DATA" --dtbo "$PART" dtbo list 2>/dev/null | awk '/^条目 /{print $2; exit}')"
+fi
+DTBO_ENV="$(dtbo_env "$ENTRIES")"
+
 RULE="$(sed -n "s/^${MODEL}=//p" "$PROF/devices.map" 2>/dev/null | head -n 1)"
+if [ -z "$RULE" ]; then
+    case "$MODEL" in
+        OP6113L1*|PLQ110*|ktm*|ossi*) RULE=PLQ110 ;;
+    esac
+fi
+
+ENV="edition"
+if [ "$RULE" = "PLQ110" ]; then
+    ENV="$(match_env "$KERNEL_ENV" "$DTBO_ENV")"
+    case "$ENV" in
+        stock|r2|uwu) ;;
+        mismatch) abort_clean "内核 (${KERNEL_REL}) 与 dtbo (${ENTRIES} 条目) 不匹配；请确认 boot 与 dtbo 属于同一版本，拒绝写入。" ;;
+        *) abort_clean "无法识别当前环境：内核 ${KERNEL_REL:-未知}，dtbo ${ENTRIES:-未知} 条目。" ;;
+    esac
+fi
+
+[ -e "$PART" ] || abort_clean "找不到 dtbo 分区"
+[ -n "$RULE" ] || abort_clean "不支持的机型 ${MODEL:-未知}"
+[ -n "$ENTRIES" ] || abort_clean "读不到 dtbo 段数，拒绝继续"
+[ -f "$PROF/$RULE.rule" ] || abort_clean "缺少规则文件 $RULE.rule"
+
+# 把选中的环境与规则固化，供服务脚本和排障读取。
+printf 'ENV=%s\nKERNEL=%s\nKERNEL_ENV=%s\nDTBO_ENV=%s\nDTBO_ENTRIES=%s\nMODEL=%s\nRULE=%s\n' \
+    "$ENV" "$KERNEL_REL" "$KERNEL_ENV" "$DTBO_ENV" "$ENTRIES" "$MODEL" "$RULE" \
+    > "$MODPATH/env.conf" 2>/dev/null
+
+O="$OBK --profiles $PROF --root $DATA --device $RULE"
 
 ui_nl
 ui_print "  Ace6 充电模块"
@@ -47,14 +88,12 @@ ui_print "  核心 dtbo/WebUI/obk 与 runtime 机制归上游作者，未获上�
 ui_print "  若你是付费获得的，说明被转卖了，请去上面的地址自行获取。"
 ui_nl
 ui_kv "机型"     "${MODEL:-未知}"
+ui_kv "内核"     "${KERNEL_REL:-未知} (${KERNEL_ENV})"
+ui_kv "环境"     "${ENV}  ·  dtbo ${DTBO_ENV} (${ENTRIES} 条目)"
 ui_kv "规则"     "${RULE:-无}"
 ui_kv "系统"     "$(getprop ro.build.version.release)  $(getprop ro.build.display.id)"
 ui_kv "分区"     "$PART"
 ui_br
-
-[ -n "$RULE" ] || abort_clean "不支持的机型 ${MODEL:-未知}"
-[ -e "$PART" ] || abort_clean "找不到 dtbo 分区"
-[ -f "$PROF/$RULE.rule" ] || abort_clean "缺少规则文件 $RULE.rule"
 
 # --------------------------------------------------------- 状态探测 -----
 show $O avb detect
