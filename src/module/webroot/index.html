@@ -59,7 +59,7 @@
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">握手功率是协议档位/合约，不等于实时输出；VOOC/UFCS 满电仍可能握手 120W，PD/QC 满电时握手档位可能降低。实际看实时功率和电池电流。</p>
+        <p class="hint">CPA 上报功率是 OPLUS 协议表/适配器上报值，不等于 PD 实际合同；例如机器可能在 PD 9V/3A（输入约 26–27W）时仍上报 18W。实际看“输入功率/输入电压电流/输入限流”和电池功率。</p>
       </div>
     </section>
 

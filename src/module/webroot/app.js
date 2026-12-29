@@ -204,7 +204,10 @@ async function portInfo() {
   const o = {};
   String(r.stdout || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
-    if (i > 0) o[line.slice(0, i)] = line.slice(i + 1);
+    if (i > 0) {
+      const k = line.slice(0, i), v = line.slice(i + 1);
+      o[k] = /^-?\d+$/.test(v) ? Number(v) : v;
+    }
   });
   return o;
 }
@@ -218,9 +221,11 @@ const INFO = [
   ['充电状态', (s) => s.status || '--'],
   ['充电器',   (s) => (s.usb_online === 1 ? '已连接' : '未连接')],
   ['协议', (s) => protocolOf(s)],
-  ['握手功率', (s) => fmt(s.cpa_power, ' W', 1000)],
-  ['实时功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['输入功率', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['输入电压 / 电流', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A' : '--'; }],
   ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000)],
+  ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['CPA 上报功率', (s) => fmt(s.cpa_power, ' W', 1000)],
   ['OPLUS 快充会话', (s) => {
     const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'};
     const sess = m[String(s.session || '').toLowerCase()];

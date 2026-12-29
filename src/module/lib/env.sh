@@ -11,7 +11,13 @@ kernel_env() {
     esac
     # R2 v1.0.2 keeps the stock-like UTS string; /proc/ace6_health is R2-only.
     if [ -z "$h" ]; then
-        if [ -e /proc/ace6_health ]; then h=1; else h=0; fi
+        if [ -e /proc/ace6_health ]; then
+            h=1
+        elif grep -qw bbr3 /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null || grep -qw cifs /proc/filesystems 2>/dev/null; then
+            h=1
+        else
+            h=0
+        fi
     fi
     if [ "$h" = "1" ]; then echo r2; return; fi
     case "$k" in
