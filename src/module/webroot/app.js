@@ -202,6 +202,20 @@ function protocolOf(s) {
   return sel || '未知';
 }
 
+
+function handshakeOf(s, pr) {
+  /* PD/QC: USB PDO + 输入限流；UFCS/PPS/VOOC/SVOOC: OPLUS 协议功率（cpa_power） */
+  if (pr === 'PD' || pr === 'QC') {
+    const v = num(s.voltage_max), c = num(s.current_max), l = num(s.input_current_limit);
+    if (!v || !c) return null;
+    const i = (l !== null && l > 0) ? Math.min(c, l) : c;
+    return { w: (v * i) / 1e12, text: (v / 1e6).toFixed(0) + 'V/' + (i / 1e6).toFixed(1) + 'A · ' + ((v * i) / 1e12).toFixed(1) + 'W' };
+  }
+  const p = num(s.cpa_power);
+  if (p && p > 0) return { w: p / 1000, text: (p / 1000).toFixed(1) + 'W' };
+  return null;
+}
+
 async function portInfo() {
   const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done");
   const o = {};
@@ -224,16 +238,12 @@ const INFO = [
   ['真实电量', (s) => fmt(s.real_soc, '%')],
   ['深放计数', (s) => fmt(s.deep_dischg, '')],
   ['充电状态', (s) => STATUS_ZH[s.status] || s.status || '--'],
-  ['充电器',   (s) => (s.usb_online === 1 ? '已连接' : '未连接')],
   ['协议 / 握手', (s) => {
     const pr = protocolOf(s);
-    const v = num(s.voltage_max), c = num(s.current_max), l = num(s.input_current_limit);
-    if (!v || !c) return pr || '--';
-    const i = (l !== null && l > 0) ? Math.min(c, l) : c;
-    return pr + ' · ' + (v / 1e6).toFixed(0) + 'V/' + (i / 1e6).toFixed(1) + 'A · ' + ((v * i) / 1e12).toFixed(1) + 'W';
+    const h = handshakeOf(s, pr);
+    return h ? pr + ' · ' + h.text : (pr || '--');
   }],
-  ['输入功率', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && v > 0 && i !== null) ? ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }],
-  ['输入电压 / 电流', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A' : '--'; }],
+  ['输入', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A · ' + ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }],
   ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
   ['OPLUS 快充会话', (s) => { const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'}; return m[String(s.session || '').toLowerCase()] || '--'; }, (s) => !!s.session],

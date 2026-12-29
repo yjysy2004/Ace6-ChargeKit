@@ -1,9 +1,9 @@
-# Ace6 充电模块 v1.1.9-ace6.20（OPPO 私有协议标识）
+# Ace6 充电模块 v1.1.10-ace6.21（握手功率按协议区分）
 
-- 协议显示区分标准与 OPPO 私有/定制：
-  - `UFCS-oplus`（OPLUS 认证 UFCS，高功率）、`UFCS`（普通 UFCS）
-  - `VOOC-oplus`（经典 VOOC 20–25W 档）、`SVOOC-oplus`（SuperVOOC 40W+）
-  - `PD`、`PPS`、`QC`、`DCP` 保持标准/通用标识
-- 协议仍与握手档位合并在一行，例如 `SVOOC-oplus · 11V/11.0A · 120.0W`。
-- 说明：检测基于 OPLUS 会话/`cpa_power` 分类，`cpa_power` 仍是静态分类值，不代表实际合同；实际看输入功率/限流。
-- 仓库发布模拟通过（run `52541418303`）后转正式。
+- **握手功率修正**：
+  - `PD` / `QC`：按 USB PDO（`voltage_max/current_max`）和输入限流估算；
+  - `UFCS` / `PPS` / `VOOC` / `SVOOC`：按 OPLUS 协议功率（`cpa_power`）；VOOC/UFCS 的 USB 侧只有约 10V/2A，不能用 USB 算。
+- 协议标识：`UFCS-oplus`、`VOOC-oplus`、`SVOOC-oplus` 为 OPPO 私有/定制；`UFCS/PPS/PD/QC/DCP` 为通用。
+- 合并显示例如：`PD · 9V/3.0A · 27.0W`、`SVOOC-oplus · 120.0W`。
+- 进一步精简：输入功率 + 输入电压/电流合并为一行“输入”；去掉与充电状态重复的“充电器”行；保留 v1.1.8/v1.1.9 的中文状态、单位修复、输入/电池功率拆分。
+- 仓库发布模拟通过后再转正式。
