@@ -1,4 +1,4 @@
-# Ace6 ChargeKit v1.0.2-ace6.6
+# Ace6 ChargeKit v1.0.2-ace6.7
 
 一加 Ace 6（PLQ110）充电模块，基于：
 
@@ -13,10 +13,16 @@
 - **`THERMAL_RELAX=0`**：默认原厂温控；设为 1 才启用可调温度上限，默认 45/50°C，最高 48/53°C。
 - `chg_boost`（150W/13.7A）已移除；`rm_lcf`、`ddrc`、`lock_votes`、`fake_temp`、`cv_daemon`、`batt_therm` 默认关闭。
 
+## 本版修复
+
+- `pdqc_27w` 不再重复写 `protocol_list`，避免和 `ufcs120_pps65` 的 PPS 85 冲突造成 WebUI 一直显示“待写入”。
+- 安装推荐配置不再开启 `ddrc`、`lock_votes`、`chg_boost`；默认保留原厂 LCF、深放和温控。
+- 首次安装或从旧 battery-kit 升级时，一次性迁移 `/data/obk/config` 中的旧 `ddrc=1`、`lock_votes=1`、`chg_boost=1` 等值到 Ace6 默认；之后尊重用户选择。
+
 ## 文件
 
-- `Ace6-ChargeKit-v1.0.2-ace6.6.zip`：KernelSU/FinaSU 模块
-- `Ace6-ChargeKit-v1.0.2-ace6.6.zip.sha256`：校验文件
+- `Ace6-ChargeKit-v1.0.2-ace6.7.zip`：KernelSU/FinaSU 模块
+- `Ace6-ChargeKit-v1.0.2-ace6.7.zip.sha256`：校验文件
 
 ## 安装前
 

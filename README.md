@@ -116,6 +116,12 @@ cat /proc/oplus-votable/COOL_DOWN/status
 - unthrottle 设 `ENABLE=0` 或直接禁用/卸载模块；
 - **卸载模块不会自动还原 dtbo**，必须先还原 dtbo。
 
+## 升级与旧配置
+
+- 首次安装或从上游 `oplus-battery-kit` 升级时，`/data/obk/config` 可能残留 `ddrc=1`、`lock_votes=1`、`chg_boost=1`。
+- `v1.0.2-ace6.7` 起会做一次性的 `.ace6_defaults_v1` 迁移：把 `ddrc`、`lock_votes`、`chg_boost`、`rm_lcf` 等改回保守默认，之后不再覆盖用户选择。
+- 如果 WebUI 显示“待写入”，先点“应用并重启”；若仍反复出现，检查是否有旧版模块/旧规则在同时写 dtbo。
+
 ## 构建
 
 ```bash

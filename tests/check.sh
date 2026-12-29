@@ -47,6 +47,7 @@ assert re.search(r"^\s*default\s+on\s*$", ufcs, re.M), "ufcs120_pps65 default"
 assert "pd-iclmax-ma = <3000>" in pdqc
 assert "qc-iclmax-ma = <3000>" in pdqc
 assert "input-power-mw = <2500 2500 7500 10000 15000 27000 27000>" in pdqc
+assert "protocol_list" not in pdqc, "pdqc_27w must not overlap protocol_list"
 assert "curr_max_ma = <10950>" in ufcs
 assert "curr_max_ma = <6500>" in ufcs
 assert "input_curr_max_ma = <0x2ac6 0x00>" in ufcs

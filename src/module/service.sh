@@ -34,6 +34,15 @@ on()    { [ "$(get "$1")" = "1" ]; }
 # 默认开启的开关：没有设置过也算开
 defon() { v="$(get "$1")"; [ -z "$v" ] || [ "$v" = "1" ]; }
 
+# 一次性迁移：上游 battery-kit 留下的 ddrc/lock_votes/chg_boost 不代表本模块默认
+if [ ! -f "$DATA/.ace6_defaults_v1" ]; then
+    $O cfg set ddrc=0 lock_votes=0 chg_boost=0 rm_lcf=0 fake_temp=0 cv_daemon=0 \
+               batt_therm=0 hm_gki=0 pdqc_27w=1 ufcs120_pps65=1 soc_smooth=1 \
+               proto_pps=1 proto_ufcs=1 proto_svooc=1 >/dev/null 2>&1
+    : > "$DATA/.ace6_defaults_v1"
+    log "已迁移旧配置到 Ace6 默认值"
+fi
+
 # --- 1. 深放计数刷新与协议认证 ---------------------------------------------
 # 还原为原厂之后，这两项默认动作也一并停掉
 if on reverted; then

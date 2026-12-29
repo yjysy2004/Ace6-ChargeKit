@@ -136,6 +136,14 @@ fi
 # ------------------------------------------------- 从旧版本升级 -----
 show $O cfg migrate
 
+# 一次性把旧 battery-kit 配置迁到 Ace6 的保守默认；只做一次，之后尊重用户选择
+if [ ! -f "$DATA/.ace6_defaults_v1" ]; then
+    $O cfg set ddrc=0 lock_votes=0 chg_boost=0 rm_lcf=0 fake_temp=0 cv_daemon=0 \
+               batt_therm=0 hm_gki=0 pdqc_27w=1 ufcs120_pps65=1 soc_smooth=1 \
+               proto_pps=1 proto_ufcs=1 proto_svooc=1 >/dev/null 2>&1
+    : > "$DATA/.ace6_defaults_v1"
+fi
+
 # 旧版本会在用户不知情时把调度模式改成 GKI。改错可能无法开机，只能由用户判断内核类型
 if [ "$DIRTY" = "true" ] && [ -z "$($O cfg get hm_gki)" ] && [ "$(sec_flag hm_gki active)" = "true" ]; then
     ui_nl
@@ -157,17 +165,17 @@ ask3 "选择安装方式" \
 apply_needed=0
 case "$CHOICE" in
 up)
-    $O cfg set ddrc=1 soc_smooth=1 chg_boost=1 batt_therm=0 \
+    $O cfg set ddrc=0 soc_smooth=1 chg_boost=0 batt_therm=0 \
                pdqc=0 soc_battery=0 dsi_timing=0 \
-               proto_pps=1 proto_ufcs=1 proto_svooc=1 lock_votes=1 \
-               fake_temp=0 cv_daemon=0 >/dev/null
+               proto_pps=1 proto_ufcs=1 proto_svooc=1 lock_votes=0 \
+               fake_temp=0 cv_daemon=0 rm_lcf=0 pdqc_27w=1 ufcs120_pps65=1 >/dev/null
     ui_nl
     ui_print "  推荐配置将启用:"
-    ui_print "    解除深放降容"
+    ui_print "    PD/QC 27W"
+    ui_print "    UFCS 120W 与 PPS 6.5A"
     ui_print "    显示真实电量"
-    ui_print "    UFCS 与 PPS 功率解锁"
-    ui_print "    移除 LCF（必需）"
-    ui_print "  不启用: 温度墙、温度伪装、恒压守护、调度模式"
+    ui_print "  保持原厂: LCF、深放降容、温控、FCC"
+    ui_print "  不启用: 温度墙、温度伪装、恒压守护、调度模式、系统限流锁定"
     ui_nl
     if ask2 "是否同时抬高温度墙？" "抬高到 48/53 摄氏度" "保持原厂"; then
         $O cfg set batt_therm=1 fake_temp=1 >/dev/null
