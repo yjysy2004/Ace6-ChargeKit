@@ -91,16 +91,18 @@ jobs:
           TAG="${{ steps.target.outputs.tag }}"
           OUT="dist/Ace6-ChargeKit-${TAG}.zip"
           SHA="${OUT}.sha256"
+          NOTES="RELEASE-NOTES.md"
+          [ -f "release-notes/${TAG}.md" ] && NOTES="release-notes/${TAG}.md"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "Ace6 充电模块 ${TAG}" \
-              --notes-file RELEASE-NOTES.md \
+              --notes-file "$NOTES" \
               --prerelease=false --latest
             gh release upload "$TAG" "$OUT" "$SHA" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" "$OUT" "$SHA" --repo "$GITHUB_REPOSITORY" \
               --title "Ace6 充电模块 ${TAG}" \
-              --notes-file RELEASE-NOTES.md \
+              --notes-file "$NOTES" \
               --latest
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
