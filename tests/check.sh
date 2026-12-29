@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.0-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.1-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -88,13 +88,15 @@ grep -q '^PLQ110=PLQ110$' "$MOD/profiles/devices.map" || fail "PLQ110 mapping"
 grep -q 'match_env' "$MOD/customize.sh" || fail "customize env detection"
 grep -q 'env.conf' "$MOD/customize.sh" || fail "customize env.conf"
 grep -q 'DTBO_ENV' "$MOD/customize.sh" || fail "customize dtbo env"
+grep -q '环境刷新' "$MOD/service.sh" || fail "service env refresh"
 sh -c '
     . "$1/lib/env.sh"
-    [ "$(match_env "$(kernel_env 6.6.118-android15-8)" "$(dtbo_env 10)")" = stock ] || exit 1
+    [ "$(match_env "$(kernel_env 6.6.118-android15-8 0)" "$(dtbo_env 10)")" = stock ] || exit 1
     [ "$(match_env "$(kernel_env 6.6.118-android15-8-ace6-r2-daily-root-4k)" "$(dtbo_env 10)")" = r2 ] || exit 1
-    [ "$(match_env "$(kernel_env 6.6.142-android15-8-4k-uwu)" "$(dtbo_env 12)")" = uwu ] || exit 1
-    [ "$(match_env "$(kernel_env 6.6.118-android15-8-ace6-r2-daily-root-4k)" "$(dtbo_env 12)")" = mismatch ] || exit 1
-    [ "$(match_env "$(kernel_env 6.6.142-android15-8-4k-uwu)" "$(dtbo_env 10)")" = mismatch ] || exit 1
+    [ "$(match_env "$(kernel_env 6.6.118-android15-8-ge10635625ae9-abogki577807702-4k 1)" "$(dtbo_env 10)")" = r2 ] || exit 1
+    [ "$(match_env "$(kernel_env 6.6.142-android15-8-4k-uwu 0)" "$(dtbo_env 12)")" = uwu ] || exit 1
+    [ "$(match_env "$(kernel_env 6.6.118-android15-8-ace6-r2-daily-root-4k 0)" "$(dtbo_env 12)")" = mismatch ] || exit 1
+    [ "$(match_env "$(kernel_env 6.6.142-android15-8-4k-uwu 0)" "$(dtbo_env 10)")" = mismatch ] || exit 1
 ' sh "$MOD" || fail "environment matrix"
 
 echo "== unthrottle config helper =="

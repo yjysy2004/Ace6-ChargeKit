@@ -1,3 +1,20 @@
+# Ace6 充电模块 v1.1.1-ace6.12（R2 识别与限流说明修复）
+
+> 在 `v1.1.0-ace6.11` 基础上修复 R2 最新内核算不上 `r2` 的问题；仓库发布模拟通过后再转正式。
+
+## 修复
+
+- **R2 最新内核识别**：R2 v1.0.2 的 UTS 是 `6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`，不含 `ace6-r2`；旧识别会误判为 stock。现在优先用 R2 专属的 `/proc/ace6_health` 识别 R2，再回退 UTS。
+- **开机刷新环境**：`service.sh` 每次开机重新读取 `uname -r`/dtbo 段数并更新 `env.conf`；刷了新内核或 dtbo 后不用重装模块，日志会记录“环境刷新”。
+- **限流提示**：`DEBUG_FORCE_CLIENT` 改成“运行时强制：取剩余票最小值”；`SCREEN_RELAX=1` 只剥离开屏/策略票，`THERMAL_RELAX=0` 保留原厂 `COOL_DOWN`/温控票；2000 mA 可能来自 `COOL_DOWN_VOTER`/`SPEC_VOTER`，不是开屏票。
+- **功率单位**：`cpa_power` 按 mW 换算为 W（120000 mW → 120 W），不再显示 120000 W。
+
+## 默认行为不变
+
+`SCREEN_RELAX=1`、`THERMAL_RELAX=0`、`BATT_TEMP_LIMIT=45`、`USB_TEMP_LIMIT=50` 保持默认；不默认剥离 COOL_DOWN。
+
+---
+
 # Ace6 充电模块 v1.1.0-ace6.11（多环境自动匹配正式版）
 
 > 仓库发布模拟已通过（run `52481946537`，`REHEARSAL_OK`）；本版替代 `v1.0.2-ace6.10` 成为正式版。真机 dtbo 写入/AVB/充电曲线仍未实机验证，刷前必须备份。

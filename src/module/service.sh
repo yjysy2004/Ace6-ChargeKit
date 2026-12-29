@@ -29,6 +29,34 @@ chmod 0755 "$OBK" 2>/dev/null
 O="$OBK --profiles $PROF --root $DATA"
 [ -x "$OBK" ] || { log "obk 不可执行"; exit 1; }
 
+# 开机刷新环境：刷了不同 kernel/dtbo 后不必重装模块；只更新 env.conf，不写分区。
+if [ -f "$MODDIR/lib/env.sh" ]; then
+    . "$MODDIR/lib/env.sh"
+    KERNEL_REL="$(uname -r 2>/dev/null)"
+    KERNEL_ENV="$(kernel_env "$KERNEL_REL")"
+    SLOT="$(getprop ro.boot.slot_suffix 2>/dev/null)"
+    PART="/dev/block/bootdevice/by-name/dtbo${SLOT}"
+    ENTRIES="$($OBK --profiles "$PROF" --root "$DATA" --dtbo "$PART" dtbo list 2>/dev/null | awk '/^条目 /{print $2; exit}')"
+    if [ -n "$ENTRIES" ]; then
+        DTBO_ENV="$(dtbo_env "$ENTRIES")"
+        NEW_ENV="$(match_env "$KERNEL_ENV" "$DTBO_ENV")"
+        case "$NEW_ENV" in
+            stock|r2|uwu|mismatch)
+                OLD_MODEL="$(sed -n 's/^MODEL=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+                OLD_RULE="$(sed -n 's/^RULE=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+                MODEL="$(getprop ro.product.vendor.name 2>/dev/null)"
+                [ -n "$MODEL" ] || MODEL="$OLD_MODEL"
+                RULE="${OLD_RULE:-PLQ110}"
+                printf 'ENV=%s\nKERNEL=%s\nKERNEL_ENV=%s\nDTBO_ENV=%s\nDTBO_ENTRIES=%s\nMODEL=%s\nRULE=%s\n' \
+                    "$NEW_ENV" "$KERNEL_REL" "$KERNEL_ENV" "$DTBO_ENV" "$ENTRIES" "$MODEL" "$RULE" \
+                    > "$MODDIR/env.conf" 2>/dev/null
+                log "环境刷新: ${NEW_ENV} 内核=${KERNEL_REL} dtbo=${ENTRIES} 段 规则=${RULE}"
+                [ "$NEW_ENV" = "mismatch" ] && log "警告: 当前内核与 dtbo 不匹配；未修改 dtbo，请核对 boot 与 dtbo 版本"
+                ;;
+        esac
+    fi
+fi
+
 RULE="$(sed -n 's/^RULE=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
 [ -n "$RULE" ] && O="$O --device $RULE"
 ENV="$(sed -n 's/^ENV=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"

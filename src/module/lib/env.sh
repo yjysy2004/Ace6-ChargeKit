@@ -4,9 +4,17 @@
 
 kernel_env() {
     k="${1:-$(uname -r 2>/dev/null)}"
+    h="${2:-}"
     case "$k" in
-        *ace6-r2*) echo r2 ;;
-        *uwu*) echo uwu ;;
+        *uwu*) echo uwu; return ;;
+        *ace6-r2*) echo r2; return ;;
+    esac
+    # R2 v1.0.2 keeps the stock-like UTS string; /proc/ace6_health is R2-only.
+    if [ -z "$h" ]; then
+        if [ -e /proc/ace6_health ]; then h=1; else h=0; fi
+    fi
+    if [ "$h" = "1" ]; then echo r2; return; fi
+    case "$k" in
         *android*) echo stock ;;
         *) echo unknown ;;
     esac

@@ -178,7 +178,7 @@ const VOTER = {
   ADAPTER_IMAX_VOTER: '充电器', IMP_VOTER: '线路阻抗', SLOW_CHG_VOTER: '慢充设置',
   BATT_BAL_VOTER: '电池均衡', BATT_SOC_VOTER: '电量', LIMIT_FCL_VOTER: '限流策略',
   HIDL_VOTER: '系统/HIDL', SPEC_VOTER: '规格上限', PD_PDO_ICL_VOTER: '充电器 PDO',
-  MAX_VOTER: '最大上限', DEBUG_FORCE_CLIENT: '运行时强制',
+  MAX_VOTER: '最大上限', DEBUG_FORCE_CLIENT: '运行时强制：取剩余票最小值',
 };
 
 const INFO = [
@@ -189,7 +189,7 @@ const INFO = [
   ['深放计数', (s) => fmt(s.deep_dischg, '')],
   ['充电状态', (s) => s.status || '--'],
   ['充电器',   (s) => (s.usb_online === 1 ? '已连接' : '未连接')],
-  ['协商功率', (s) => fmt(s.cpa_power, ' W')],
+  ['协商功率', (s) => fmt(s.cpa_power, ' W', 1000)],
   ['快充会话', (s) => (s.session === 'ufcs' ? 'UFCS' : s.session === 'pps' ? 'PPS' : '无')],
   ['快充限流', (s) => (num(s.limit_ma) > 0
       ? s.limit_ma + ' mA (' + (VOTER[s.limit_by] || s.limit_by || '--') + ')' : '--')],
