@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.5-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.6-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'

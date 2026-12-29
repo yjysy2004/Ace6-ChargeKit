@@ -200,7 +200,7 @@ function protocolOf(s) {
 }
 
 async function portInfo() {
-  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done");
+  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done");
   const o = {};
   String(r.stdout || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
@@ -221,6 +221,7 @@ const INFO = [
   ['充电状态', (s) => s.status || '--'],
   ['充电器',   (s) => (s.usb_online === 1 ? '已连接' : '未连接')],
   ['协议', (s) => protocolOf(s)],
+  ['握手功率', (s) => { const v = num(s.voltage_max), c = num(s.current_max), l = num(s.input_current_limit); if (!v || !c) return '--'; const i = (l !== null && l > 0) ? Math.min(c, l) : c; return ((v * i) / 1e6).toFixed(1) + ' W（' + (v / 1e6).toFixed(0) + 'V/' + (i / 1e6).toFixed(1) + 'A）'; }],
   ['输入功率', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
   ['输入电压 / 电流', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A' : '--'; }],
   ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000)],

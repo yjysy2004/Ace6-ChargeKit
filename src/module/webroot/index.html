@@ -59,7 +59,7 @@
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">CPA 上报功率是 OPLUS 协议表/适配器上报值，不等于 PD 实际合同；例如机器可能在 PD 9V/3A（输入约 26–27W）时仍上报 18W。实际看“输入功率/输入电压电流/输入限流”和电池功率。</p>
+        <p class="hint">握手功率按 USB 档位上限（voltage_max/current_max，并受输入限流约束）估算；CPA 上报功率是 OPLUS 协议表/适配器记录值，可能明显低于实际，例如 PD 9V/3A 时 CPA 仍报 18W。实际看“输入功率/输入电压电流/输入限流”和电池功率。</p>
       </div>
     </section>
 
