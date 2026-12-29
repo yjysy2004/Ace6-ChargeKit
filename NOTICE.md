@@ -1,4 +1,10 @@
-# NOTICE / 来源说明
+# NOTICE / 改版来源说明
+
+**本仓库是改版（二次适配），不是原创项目。** 它是
+SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1
+（基于「石板上回荡的」fkhorae v1.0）的 PLQ110 改版；核心 dtbo 规则、安装/AVB/备份、
+WebUI、`obk` 二进制和运行时 voter 剥离逻辑归上游作者所有。本仓库作者只做了合并、
+PLQ110 适配、额外开关和问题修复，未获得上游作者背书。
 
 This repository is an unofficial, personal adaptation for OnePlus Ace 6 (PLQ110).
 It is not endorsed by or affiliated with OnePlus, OPPO, or the upstream authors.

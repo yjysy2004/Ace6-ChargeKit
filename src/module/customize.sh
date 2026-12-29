@@ -42,7 +42,8 @@ ui_nl
 ui_print "  Ace6 ChargeKit"
 ui_print "  https://github.com/yjysy2004/Ace6-ChargeKit"
 ui_nl
-ui_print "  基于 oplus-battery-kit 与 oplus-charge-unthrottle 的 PLQ110 适配。"
+ui_print "  改版声明：这是 oplus-battery-kit 与 oplus-charge-unthrottle 的 PLQ110 改版/二次适配，不是原创项目。"
+ui_print "  核心 dtbo/WebUI/obk 与 runtime 机制归上游作者，未获上游背书。"
 ui_print "  若你是付费获得的，说明被转卖了，请去上面的地址自行获取。"
 ui_nl
 ui_kv "机型"     "${MODEL:-未知}"

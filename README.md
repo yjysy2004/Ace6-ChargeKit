@@ -1,5 +1,14 @@
 # Ace6 ChargeKit
 
+> **改版声明：本仓库不是原创项目。** 它是
+> [SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) v1.0.2
+> 和
+> [benbaobaoshigemi/oplus-charge-unthrottle](https://github.com/benbaobaoshigemi/oplus-charge-unthrottle)
+> v2.1（基于「石板上回荡的」的 fkhorae v1.0）的 **PLQ110 改版 / 二次适配**。
+> 核心 dtbo 规则引擎、安装/AVB/备份流程、WebUI 和 `obk` 二进制来自 battery-kit；
+> 运行时 voter 剥离来自 unthrottle。作者只做了合并、PLQ110 规则、UI 开关和修复，
+> **不是这些上游代码或思路的原作者**，也未获得上游作者背书。
+
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 6.5A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
