@@ -183,18 +183,21 @@ const VOTER = {
 
 function protocolOf(s) {
   const ss = String(s.session || '').toLowerCase();
-  if (ss === 'ufcs') return 'UFCS';
+  const p = num(s.cpa_power) || 0;
+  if (ss === 'ufcs') return p >= 60000 ? 'UFCS-oplus' : 'UFCS';
   if (ss === 'pps') return 'PPS';
-  if (ss === 'svooc' || ss === 'vooc') return 'SVOOC / VOOC';
+  if (ss === 'svooc') return 'SVOOC-oplus';
+  if (ss === 'vooc') return 'VOOC-oplus';
   const raw = String(s.usb_type || s.type || '');
   const m = raw.match(/\[([A-Z0-9_]+)\]/);
   const sel = (m ? m[1] : raw).toUpperCase();
   if (sel.includes('PPS')) return 'PD/PPS';
   if (sel.includes('PD')) return 'PD';
   if (sel.includes('DCP') || sel.includes('CDP') || sel.includes('HVDCP')) {
-    const p = num(s.cpa_power) || 0;
-    if (p >= 80000) return 'SVOOC / VOOC';
-    return 'QC / DCP';
+    if (p >= 40000) return 'SVOOC-oplus';
+    if (p >= 20000 && p < 27000) return 'VOOC-oplus';
+    if (p >= 15000) return 'QC';
+    return 'DCP';
   }
   return sel || '未知';
 }
