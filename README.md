@@ -12,9 +12,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 6.5A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.1.10-ace6.21`（握手功率按协议区分；协议标识整理）
+- 版本：`v1.1.10-ace6.21`（握手按协议区分；输入行合并；协议标识整理）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.1.10-ace6.21**。PD/QC 握手用 USB 档位，UFCS/PPS/VOOC/SVOOC 用 OPLUS 协议功率；真机写入/启动/充电曲线未验证。刷前必须备份原厂 dtbo。
+- 状态：**v1.1.10-ace6.21**。PD/QC 握手用 USB 档位，UFCS/PPS/VOOC/SVOOC 用 OPLUS 协议功率；输入/电池功率拆分；真机写入/启动/充电曲线未验证。刷前必须备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -73,7 +73,7 @@
 | 环境 | 内核 | dtbo | 识别 | 使用规则 |
 |---|---|---|---|---|
 | 原厂 ROM / 原厂内核 | `6.6.x-android15-8` | 原厂 10 段 | `stock` | `PLQ110` |
-| 我们的 R2 内核 | `...ace6-r2...` 或带 `/proc/ace6_health` 的 R2 6.6.118（v1.0.2 的 UTS 仍类似原厂） | 原厂 10 段 | `r2` | `PLQ110` |
+| 我们的 R2 内核 | UTS 带 `ace6-r2`、或带 `/proc/ace6_health` 的旧 R2、或带 `bbr3`/`cifs` 标志的 R2 v1.0.4+（UTS 类似原厂） | 原厂 10 段 | `r2` | `PLQ110` |
 | uwuAOSP 原厂内核 | `...-uwu` | uwu 12 段 | `uwu` | `PLQ110` |
 | 我们的 uwu FinaSU 内核 | `...-uwu` | uwu 12 段 | `uwu` | `PLQ110` |
 
@@ -83,6 +83,11 @@
 - 安装结果写入模块 `env.conf`；`service.sh` 每次开机重新检测并刷新 `env.conf`（不写分区），刷内核后不需要重装模块。
 - `SCREEN_RELAX=1` 会剥离开屏/策略票，并移除 `COOL_DOWN` / `COOL_DOWN_VOTER`；`SCREEN_RELAX=0` 才保留原厂开屏限流。`THERMAL_RELAX=0` 仍保留 BATT_TEMP 等温度票，不停 horae。
 - 如果 `COOL_DOWN` 已为 0 但 `WIRED_ICL` 仍有 `SPEC_VOTER=2000`，那是规格票，不属于开屏解限范围；需要另查充电器/规格路径。
+
+### 显示字段说明
+- **协议 / 握手**：PD/QC 的握手功率按 USB PDO（`voltage_max/current_max`）与输入限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率（`cpa_power`）。`UFCS-oplus`、`VOOC-oplus`、`SVOOC-oplus` 表示 OPPO 私有/定制协议；`PD`、`QC`、`PPS`、`UFCS`、`DCP` 为通用协议。
+- **输入**：USB 输入电压/电流/功率；**电池功率**：电池侧电压×电流，两者差值主要是系统负载/损耗。
+- **CPA 上报功率** 已不进主界面：它是 OPLUS `wired_type_table` 的静态分类值（PD/QC 固定 18000mW），不代表 PD 合同/实际；PD 9V/3A 时仍可能报 18W。
 - Host dry-run 已验证：原厂 dtbo 生效 30/1940/10 处，uwu dtbo 生效 36/2328/12 处；AVB 打包模拟通过。**真机尚未验证。**
 
 ## 开关配置
