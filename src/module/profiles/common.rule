@@ -56,17 +56,6 @@
   verify   deep_spec,count_step == <0 0 0>
   verify   deep_spec,term_coeff == <0 0 0>
 
-[hm_gki]
-  title    非官方内核调度模式
-  desc     把调度器版本标记改为 GKI，供非官方内核使用。官方内核不要开启
-  default  off
-  devices  PJZ110 PKR110 PLQ110 RMX5010
-  warn     内核类型选错会导致无限重启，官方内核请保持关闭
-  fixup    soc
-  match    oplus,hmbird
-  set      oplus,hmbird/version_type : type = "HMBIRD_GKI"
-  verify   oplus,hmbird/version_type : type == "HMBIRD_GKI"
-
 # -------------------------------------------------------------- 运行时
 
 [proto_pps]

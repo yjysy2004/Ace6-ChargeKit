@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.2-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.3-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -42,6 +42,7 @@ def section(text, name):
     return m.group(1)
 
 assert "[chg_boost]" not in prof, "chg_boost must be removed"
+assert "[hm_gki]" not in common, "hm_gki must be removed"
 for bad in ("14600", "0x3584", "UFCS 150W", "13.7A"):
     assert bad not in prof, f"unexpected legacy value {bad}"
 
@@ -62,6 +63,7 @@ assert "pps_strategy_normal_current = <6500>" in ufcs
 assert "pps_over_high_or_low_current = <6500>" in ufcs
 assert "ufcs_full_" not in ufcs and "pps_full_" not in ufcs, "full voltage must stay stock"
 
+assert "hm_gki" not in common
 assert "default  off" in section(common, "rm_lcf")
 assert "default  off" in section(common, "ddrc")
 assert "default  off" in section(common, "lock_votes")

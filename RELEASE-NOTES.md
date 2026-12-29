@@ -1,3 +1,16 @@
+# Ace6 充电模块 v1.1.3-ace6.14（移除手动 GKI 调度模式）
+
+> 四个支持环境已由安装/开机自动识别，不再需要用户手动选择“非官方内核调度模式”。仓库发布模拟通过后再转正式。
+
+## 改动
+
+- **删除 `hm_gki`（非官方内核调度模式）规则段**：不再修改 `oplus,hmbird/version_type`，不再提供“官方/第三方内核调度模式”弹窗。
+- 支持环境继续由 `stock` / `r2` / `uwu` 自动匹配：R2 与 uwu 内核保持原厂 dtbo 的 `HMBIRD_OGKI`；我方 uwu FinaSU 内核也不会被误改成 GKI。
+- 安装迁移、README、测试同步移除 `hm_gki`；旧 `/data/obk/config` 里残留的 `hm_gki` 不再生效。
+- 其它默认不变：PD/QC 27W、UFCS 120W、PPS 6.5A、CP 10.95A；`SCREEN_RELAX=1`、`THERMAL_RELAX=0`。
+
+---
+
 # Ace6 充电模块 v1.1.2-ace6.13（开屏运行时限流修复正式版）
 
 > 仓库发布模拟已通过（run `52496708677`，`REHEARSAL_OK`）；本版替代 `v1.1.1-ace6.12` 成为正式版。真机充电曲线仍需实机验证，刷前备份 dtbo。
