@@ -4,6 +4,20 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'version tag to rehearse or publish (must equal module.prop version)'
+        type: string
+        required: true
+      mode:
+        description: 'simulate = repo-only rehearsal, no release writes; formal = publish/update formal release'
+        type: choice
+        required: true
+        default: simulate
+        options:
+          - simulate
+          - formal
 
 permissions:
   contents: write
@@ -19,26 +33,76 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-user zip
 
-      - name: Verify tag matches module version
+      - name: Resolve target version and mode
+        id: target
         run: |
           set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            MODE="${{ inputs.mode }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            MODE="simulate"
+          fi
           version="$(sed -n 's/^version=//p' src/module/module.prop | head -n 1)"
-          test "${GITHUB_REF_NAME}" = "$version"
+          test "$TAG" = "$version"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG} mode=${MODE} module.prop=${version}"
 
       - name: Static checks and build
         run: |
           bash tests/check.sh
           bash build.sh
 
-      - name: Publish prerelease
+      - name: Validate release package (rehearsal)
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.target.outputs.tag }}"
+          OUT="dist/Ace6-ChargeKit-${TAG}.zip"
+          SHA="${OUT}.sha256"
+          test -f "$OUT"
+          test -f "$SHA"
+          (cd dist && sha256sum -c "$(basename "$SHA")")
+          unzip -t "$OUT" >/dev/null
+          test -x "$(mktemp -d)" # host writable sanity
+          # Packaging invariants
+          test "$(unzip -p "$OUT" module.prop | sed -n 's/^version=//p')" = "$TAG"
+          test "$(unzip -p "$OUT" module.prop | sed -n 's/^id=//p')" = "ace6_charge_kit"
+          unzip -l "$OUT" | grep -q 'lib/env.sh'
+          unzip -l "$OUT" | grep -q 'profiles/devices.map'
+          unzip -l "$OUT" | grep -q 'bin/obk'
+          echo "REHEARSAL_OK ${TAG} sha256=$(cut -d' ' -f1 "$SHA") size=$(stat -c %s "$OUT")"
+
+      - name: Rehearsal summary (no release writes)
+        if: steps.target.outputs.mode == 'simulate'
+        run: |
+          echo "Release rehearsal passed for ${{ steps.target.outputs.tag }}."
+          echo "No release was created or modified in simulate mode."
+          gh release view "${{ steps.target.outputs.tag }}" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isPrerelease,isDraft,assets 2>/dev/null || echo "No existing release for tag (expected on first run)."
+
+      - name: Publish formal release
+        if: steps.target.outputs.mode == 'formal'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/Ace6-ChargeKit-"${GITHUB_REF_NAME}".zip \
-            dist/Ace6-ChargeKit-"${GITHUB_REF_NAME}".zip.sha256 \
-            --repo "${GITHUB_REPOSITORY}" \
-            --title "Ace6 充电模块 ${GITHUB_REF_NAME}" \
-            --notes-file RELEASE-NOTES.md \
-            --prerelease
+          TAG="${{ steps.target.outputs.tag }}"
+          OUT="dist/Ace6-ChargeKit-${TAG}.zip"
+          SHA="${OUT}.sha256"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Ace6 充电模块 ${TAG}" \
+              --notes-file RELEASE-NOTES.md \
+              --prerelease=false --latest
+            gh release upload "$TAG" "$OUT" "$SHA" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "$OUT" "$SHA" --repo "$GITHUB_REPOSITORY" \
+              --title "Ace6 充电模块 ${TAG}" \
+              --notes-file RELEASE-NOTES.md \
+              --latest
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isPrerelease,isDraft,url,assets \
+            --jq '{tag:.tagName,prerelease:.isPrerelease,draft:.isDraft,url,assets:[.assets[]|.name]}'
