@@ -1,6 +1,6 @@
-# Ace6 充电模块 v1.1.15-ace6.26（私有快充输入显示修复）
+# Ace6 充电模块 v1.1.16-ace6.27（私有协议输入读 WIRED）
 
-- **SVOOC/VOOC/UFCS 隐藏 USB 输入**：这些协议的 USB `voltage_now/current_now` 不是实际充电功率（SVOOC 直充时只剩约 0.1W 的 VBUS 噪声），不再显示“输入/输入限流/输入功率图”，改看 **电池功率**（2S 后 8720mV×4.79A≈41.76W）。
-- **输入/输入功率图仅在 PD/QC/PPS 显示**；未充电时同样隐藏；非 PD/QC/PPS 时若选中输入图，自动切回电池功率。
-- 保留握手显示（SVOOC-oplus · 120.0W）、2S 双电芯修正、越狱/机型拦截、字段精简。
+- 输入功率优先读 OPLUS `WIRED[online ibus(mA) vbus(mV)]` 遥测（dmesg），SVOOC/VOOC/UFCS 也能显示实际输入；PD/QC/PPS 在 WIRED 不可用时回退 USB `voltage_now/current_now`。
+- 实测 72%：WIRED 1.98A×4.79V≈9.5W（USB 侧只有 7.5W）；高功率 41.76W 时 USB 仅 0.1W，WIRED 是正确来源。
+- 未充电时仍隐藏输入，默认电池功率曲线；2S 双电芯功率/电压/关机电压修正保留。
 - 仓库发布模拟通过后再转正式。

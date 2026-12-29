@@ -205,9 +205,18 @@ function protocolOf(s) {
 
 
 
-function inputAvailable(s) {
-  const pr = protocolOf(s);
-  return s.usb_online === 1 && (pr === 'PD' || pr === 'QC' || pr === 'PPS' || pr === 'PD/PPS');
+function inputPower(s) {
+  /* OPLUS WIRED[online ibus(mA) vbus(mV)] 是充电输入遥测；SVOOC/UFCS 下 USB 节点不可靠 */
+  const on = num(s.wired_online), wi = num(s.wired_ibus), wv = num(s.wired_vbus);
+  if (on === 1 && wi && wv) return { w: (wi * wv) / 1e6, v: wv / 1e3, i: wi / 1e3 };
+  if (s.usb_online === 1) {
+    const pr = protocolOf(s);
+    if (pr === 'PD' || pr === 'QC' || pr === 'PPS' || pr === 'PD/PPS') {
+      const uv = num(s.voltage_now), ui = num(s.current_now);
+      if (uv && uv > 0 && ui !== null) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
+    }
+  }
+  return null;
 }
 
 function handshakeOf(s, pr) {
@@ -224,7 +233,7 @@ function handshakeOf(s, pr) {
 }
 
 async function portInfo() {
-  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done");
+  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"");
   const o = {};
   String(r.stdout || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
@@ -233,6 +242,10 @@ async function portInfo() {
       o[k] = /^-?\d+$/.test(v) ? Number(v) : v;
     }
   });
+  if (o.wired) {
+    const w = String(o.wired).split(/\s+/).map(Number);
+    if (w.length >= 3) { o.wired_online = w[0]; o.wired_ibus = w[1]; o.wired_vbus = w[2]; }
+  }
   return o;
 }
 
@@ -251,8 +264,8 @@ const INFO = [
     const h = handshakeOf(s, pr);
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
-  ['输入', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A · ' + ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }, (s) => inputAvailable(s)],
-  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000), (s) => inputAvailable(s)],
+  ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' : '--'; }, (s) => !!inputPower(s)],
+  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000), (s) => !!inputPower(s)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
   ['OPLUS 快充会话', (s) => { const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'}; return m[String(s.session || '').toLowerCase()] || '--'; }, (s) => !!s.session],
   ['OPLUS 快充限流', (s) => (num(s.limit_ma) > 0 ? s.limit_ma + ' mA (' + (VOTER[s.limit_by] || s.limit_by || '--') + ')' : '--'), (s) => num(s.limit_ma) > 0],
@@ -309,8 +322,8 @@ function renderRing(s) {
 function pushSeries(s) {
   const v = num(s.vbat_mv), i = absOr(s.current_ma), t = num(s.temp_dc);
   const p = (v !== null && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null;
-  const uv = num(s.voltage_now), ui = num(s.current_now);
-  const ip = (inputAvailable(s) && uv && uv > 0 && ui !== null) ? (uv * ui) / 1e12 : 0;
+  const inp = inputPower(s);
+  const ip = inp ? inp.w : 0;
   const add = (k, x) => {
     if (x === null) return;
     S.series[k].push(x);
@@ -805,7 +818,7 @@ function banner() {
 function syncChartTabs(s) {
   const btn = document.querySelector('#chart-pick button[data-k="input"]');
   if (!btn) return;
-  const ok = inputAvailable(s);
+  const ok = !!inputPower(s);
   btn.hidden = !ok;
   if (!ok && S.chartKey === 'input') {
     S.chartKey = 'power';
