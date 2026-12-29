@@ -1,6 +1,6 @@
 id=ace6_charge_kit
 name=Ace6 充电模块
-version=v1.1.11-ace6.22
-versionCode=25
+version=v1.1.12-ace6.23
+versionCode=26
 author=yjysy2004
 description=Ace6 充电模块（改版）：PD/QC 27W + UFCS 120W + PPS 6.5A；自动匹配原厂/R2/uwu 充电栈，开机刷新识别；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle

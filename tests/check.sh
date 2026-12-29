@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.11-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.12-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -91,6 +91,20 @@ grep -q 'match_env' "$MOD/customize.sh" || fail "customize env detection"
 grep -q 'env.conf' "$MOD/customize.sh" || fail "customize env.conf"
 grep -q 'DTBO_ENV' "$MOD/customize.sh" || fail "customize dtbo env"
 grep -q '环境刷新' "$MOD/service.sh" || fail "service env refresh"
+grep -q '不支持的机型' "$MOD/customize.sh" || fail "customize model guard"
+grep -q '检测到 KSU 越狱模式' "$MOD/customize.sh" || fail "customize jailbreak guard"
+grep -q '检测到 KSU 越狱模式' "$MOD/service.sh" || fail "service jailbreak guard"
+sh -c '
+    . "$1/lib/env.sh"
+    [ "$(rule_for_model PLQ110 "$2")" = PLQ110 ] || exit 1
+    [ "$(rule_for_model OP6113L1 "$2")" = PLQ110 ] || exit 1
+    [ -z "$(rule_for_model PJZ110 "$2")" ] || exit 1
+    KSU_LATE_LOAD=1 jailbreak_mode || exit 1
+    KSU_LATE_LOAD=0 jailbreak_mode && exit 1
+    KSU_RUNTIME_MODE=late-load jailbreak_mode || exit 1
+    KSU_RUNTIME_MODE=normal jailbreak_mode && exit 1
+    exit 0
+' sh "$MOD" "$MOD/profiles/devices.map" || fail "model/jailbreak guard"
 sh -c '
     . "$1/lib/env.sh"
     [ "$(match_env "$(kernel_env 6.6.118-android15-8 0)" "$(dtbo_env 10)")" = stock ] || exit 1

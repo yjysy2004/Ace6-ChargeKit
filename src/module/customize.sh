@@ -50,11 +50,11 @@ if [ -e "$PART" ]; then
 fi
 DTBO_ENV="$(dtbo_env "$ENTRIES")"
 
-RULE="$(sed -n "s/^${MODEL}=//p" "$PROF/devices.map" 2>/dev/null | head -n 1)"
-if [ -z "$RULE" ]; then
-    case "$MODEL" in
-        OP6113L1*|PLQ110*|ktm*|ossi*) RULE=PLQ110 ;;
-    esac
+RULE="$(rule_for_model "$MODEL" "$PROF/devices.map")"
+[ -n "$RULE" ] || abort_clean "不支持的机型 ${MODEL:-未知}；本模块仅支持一加 Ace 6 (PLQ110)。"
+[ -f "$PROF/$RULE.rule" ] || abort_clean "缺少规则文件 $RULE.rule"
+if jailbreak_mode; then
+    abort_clean "检测到 KSU 越狱模式（LKM late-load / 临时 root）；本模块会写入 dtbo，禁止在越狱模式下刷入。请使用正常内核 root 环境。"
 fi
 
 ENV="edition"
@@ -68,9 +68,7 @@ if [ "$RULE" = "PLQ110" ]; then
 fi
 
 [ -e "$PART" ] || abort_clean "找不到 dtbo 分区"
-[ -n "$RULE" ] || abort_clean "不支持的机型 ${MODEL:-未知}"
 [ -n "$ENTRIES" ] || abort_clean "读不到 dtbo 段数，拒绝继续"
-[ -f "$PROF/$RULE.rule" ] || abort_clean "缺少规则文件 $RULE.rule"
 
 # 把选中的环境与规则固化，供服务脚本和排障读取。
 printf 'ENV=%s\nKERNEL=%s\nKERNEL_ENV=%s\nDTBO_ENV=%s\nDTBO_ENTRIES=%s\nMODEL=%s\nRULE=%s\n' \

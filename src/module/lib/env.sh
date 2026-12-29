@@ -42,3 +42,26 @@ match_env() {
         *) echo mismatch ;;
     esac
 }
+
+# 机型代号 -> 规则名；只接受 devices.map 里映射到 PLQ110 的机型。
+rule_for_model() {
+    model="${1:-}"
+    map="${2:-}"
+    [ -n "$model" ] && [ -f "$map" ] || { echo ""; return 0; }
+    rule="$(awk -F= -v m="$model" '$1 == m { print $2; exit }' "$map" 2>/dev/null)"
+    if [ -z "$rule" ]; then
+        case "$model" in
+            OP6113L1*|PLQ110*|ktm*|ossi*) rule=PLQ110 ;;
+        esac
+    fi
+    echo "$rule"
+}
+
+# KSU 系越狱模式（LKM late-load / 临时 root）：KernelSU-Next 会设置 KSU_LATE_LOAD=1。
+jailbreak_mode() {
+    [ "${KSU_LATE_LOAD:-}" = "1" ] && return 0
+    case "${KSU_RUNTIME_MODE:-}" in
+        late-load|late_load|jailbreak) return 0 ;;
+    esac
+    return 1
+}

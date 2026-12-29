@@ -24,6 +24,10 @@ mkdir -p "$DATA"
 [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 262144 ] && : > "$LOG"
 log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
 log "Ace6 ChargeKit  https://github.com/yjysy2004/Ace6-ChargeKit  (based on oplus-battery-kit / oplus-charge-unthrottle)"
+if [ "${KSU_LATE_LOAD:-}" = "1" ] || [ "${KSU_RUNTIME_MODE:-}" = "late-load" ] || [ "${KSU_RUNTIME_MODE:-}" = "late_load" ]; then
+    log "检测到 KSU 越狱模式（LKM late-load），跳过模块服务；本模块会写 dtbo，不允许在越狱模式运行"
+    exit 0
+fi
 
 chmod 0755 "$OBK" 2>/dev/null
 O="$OBK --profiles $PROF --root $DATA"
@@ -58,6 +62,10 @@ if [ -f "$MODDIR/lib/env.sh" ]; then
 fi
 
 RULE="$(sed -n 's/^RULE=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+if [ -n "$RULE" ] && [ "$RULE" != "PLQ110" ]; then
+    log "检测到非 PLQ110 规则 (${RULE})，跳过模块服务"
+    exit 0
+fi
 [ -n "$RULE" ] && O="$O --device $RULE"
 ENV="$(sed -n 's/^ENV=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
 log "环境: ${ENV:-未知} 规则: ${RULE:-自动}"
