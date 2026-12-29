@@ -7,6 +7,7 @@ const MOD  = '/data/adb/modules/ace6_charge_kit';
 const OBK  = MOD + '/bin/obk --profiles ' + MOD + '/profiles --root /data/obk';
 const POLL = 2000;
 const KEEP = 150;
+const CELL_SERIES = 2; /* Ace 6: 2S 双电芯；obk vbat 是单电芯，current 是串联电流 */
 
 /* ------------------------------------------------------------ 执行层 -- */
 
@@ -130,24 +131,24 @@ const S = {
   busy: {},        /* 正在执行的运行时开关，值是目标状态 */
   gen: 0,          /* 每次改动或读取都加一，用来丢弃过期的读取结果 */
   series: { input: [], power: [], current: [], voltage: [], temp: [] },
-  chartKey: 'input',
+  chartKey: 'power',
   timer: null,
 };
 
 /* ------------------------------------------------------------ 监控 ---- */
 
 const METRICS = [
-  { k: 'vbat_mv',    t: '电压',   u: 'mV' },
+  { k: 'vbat_mv',    t: '电池组电压', u: 'mV', calc: (s) => { const v = num(s.vbat_mv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
   { k: 'current_ma', t: '电流',   u: 'mA', calc: (s) => absOr(s.current_ma), fix: 0 },
   { k: 'power',      t: '电池功率', u: 'W', calc: (s) => {
       const v = num(s.vbat_mv), i = absOr(s.current_ma);
-      return (v && v > 0 && i !== null) ? (v * i) / 1e6 : null; }, fix: 2 },
+      return (v && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null; }, fix: 2 },
   { k: 'temp_dc',    t: '温度',   u: '°C', calc: (s) => {
       const n = num(s.temp_dc); return (n === null || n <= -1000) ? null : n / 10; }, fix: 1 },
   { k: 'fcc',        t: '满充容量', u: 'mAh' },
   { k: 'rm',         t: '剩余',   u: 'mAh' },
   { k: 'cycle_count',t: '循环',   u: '' },
-  { k: 'vbat_uv',    t: '关机电压', u: 'mV' },
+  { k: 'vbat_uv',    t: '电池组关机电压', u: 'mV', calc: (s) => { const v = num(s.vbat_uv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
 ];
 
 function renderMetrics(s) {
@@ -239,13 +240,14 @@ const INFO = [
   ['深放计数', (s) => fmt(s.deep_dischg, '')],
   ['充电状态', (s) => STATUS_ZH[s.status] || s.status || '--'],
   ['协议 / 握手', (s) => {
+    if (s.usb_online !== 1) return '未连接';
     const pr = protocolOf(s);
     const h = handshakeOf(s, pr);
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
-  ['输入', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A · ' + ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }],
-  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000)],
-  ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['输入', (s) => { const v = num(s.voltage_now), i = num(s.current_now); return (v && i !== null) ? (v / 1e6).toFixed(2) + ' V / ' + (i / 1e6).toFixed(2) + ' A · ' + ((v * i) / 1e12).toFixed(1) + ' W' : '--'; }, (s) => s.usb_online === 1],
+  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000), (s) => s.usb_online === 1],
+  ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
   ['OPLUS 快充会话', (s) => { const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'}; return m[String(s.session || '').toLowerCase()] || '--'; }, (s) => !!s.session],
   ['OPLUS 快充限流', (s) => (num(s.limit_ma) > 0 ? s.limit_ma + ' mA (' + (VOTER[s.limit_by] || s.limit_by || '--') + ')' : '--'), (s) => num(s.limit_ma) > 0],
   ['充满预计', (s) => (num(s.time_to_full) > 0 ? Math.round(s.time_to_full / 60) + ' 分钟' : '--'), (s) => num(s.time_to_full) > 0],
@@ -300,9 +302,9 @@ function renderRing(s) {
 
 function pushSeries(s) {
   const v = num(s.vbat_mv), i = absOr(s.current_ma), t = num(s.temp_dc);
-  const p = (v !== null && v > 0 && i !== null) ? (v * i) / 1e6 : null;
+  const p = (v !== null && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null;
   const uv = num(s.voltage_now), ui = num(s.current_now);
-  const ip = (uv && uv > 0 && ui !== null) ? (uv * ui) / 1e12 : null;
+  const ip = (s.usb_online === 1 && uv && uv > 0 && ui !== null) ? (uv * ui) / 1e12 : 0;
   const add = (k, x) => {
     if (x === null) return;
     S.series[k].push(x);
@@ -311,7 +313,7 @@ function pushSeries(s) {
   add('input', ip);
   add('power', p);
   add('current', i);
-  add('voltage', v);
+  add('voltage', v * CELL_SERIES);
   add('temp', (t === null || t <= -1000) ? null : t / 10);
 }
 
