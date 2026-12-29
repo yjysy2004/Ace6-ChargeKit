@@ -60,7 +60,7 @@
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">输入功率 = USB 电压 × 电流；电池功率 = 电池电压 × 电流，两者差值主要是系统负载/损耗。握手功率按 USB 档位上限（voltage_max/current_max，并受输入限流约束）估算；CPA 上报功率是 OPLUS 静态分类/记录值，PD 9V/3A 时仍可能报 18W。</p>
+        <p class="hint">输入功率 = USB 电压 × 电流；电池功率 = 电池电压 × 电流，差值主要是系统负载/损耗。握手档位按 USB 档位上限/输入限流估算；OPLUS 快充会话/限流只在 UFCS/PPS/VOOC 等会话出现时显示。</p>
       </div>
     </section>
 
