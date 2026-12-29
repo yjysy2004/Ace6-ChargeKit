@@ -1,4 +1,4 @@
-# Ace6 充电模块 v1.0.2-ace6.10
+# Ace6 充电模块 v1.0.2-ace6.10（正式版）
 
 > **改版声明**：本包是 `SkyBlue997/oplus-battery-kit` v1.0.2 与 `benbaobaoshigemi/oplus-charge-unthrottle` v2.1（fkhorae 增强版）的 PLQ110 改版/二次适配，不是原创项目；核心机制归上游作者。详见仓库 README 与 NOTICE。
 一加 Ace 6（PLQ110）充电模块，基于：
@@ -36,4 +36,4 @@
 
 ## 警告
 
-**实验性构建，尚未真机刷入验证。** 写 dtbo 有变砖风险；提高充电功率会增加发热和电池负荷。刷入即代表自行承担风险。详见仓库 README 与 NOTICE。
+**正式版已通过仓库 Actions 的构造、静态检查和规则解析。** 写 dtbo 仍有变砖风险；不同系统版本/设备的实机行为仍需自行确认。提高充电功率会增加发热和电池负荷，刷入即代表自行承担风险。详见仓库 README 与 NOTICE。
