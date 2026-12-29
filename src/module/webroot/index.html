@@ -55,12 +55,13 @@
         </div>
         <div class="chart-box"><svg id="chart" viewBox="0 0 640 220" preserveAspectRatio="none"></svg></div>
         <p class="hint" id="chart-hint">采样每 2 秒一次，仅保留最近 150 点</p>
+        <p class="hint" id="chart-note" hidden></p>
       </div>
 
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">输入优先取 OPLUS `WIRED[ibus vbus]` 遥测；PD/QC/PPS 在 WIRED 不可用时回退 USB 节点。电池功率 = 2S 双电芯电压 × 串联电流；未充电时隐藏输入，默认电池功率曲线。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议（UFCS-oplus / VOOC-oplus / SVOOC-oplus）；UFCS、PPS、PD、QC 为通用协议。OPLUS 快充会话/限流只在会话真实出现时显示。</p>
+        <p class="hint">输入只在 PD/QC/PPS 下读取 USB 节点；UFCS/VOOC/SVOOC 不读取输入功率，请查看电池功率。电池功率 = 2S 双电芯电压 × 串联电流；未充电时隐藏输入，默认电池功率曲线。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议（UFCS-oplus / VOOC-oplus / SVOOC-oplus）；UFCS、PPS、PD、QC 为通用协议。OPLUS 快充会话/限流只在会话真实出现时显示。</p>
       </div>
     </section>
 

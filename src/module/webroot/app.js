@@ -206,16 +206,12 @@ function protocolOf(s) {
 
 
 function inputPower(s) {
-  /* OPLUS WIRED[online ibus(mA) vbus(mV)] 是充电输入遥测；SVOOC/UFCS 下 USB 节点不可靠 */
-  const on = num(s.wired_online), wi = num(s.wired_ibus), wv = num(s.wired_vbus);
-  if (on === 1 && wi && wv) return { w: (wi * wv) / 1e6, v: wv / 1e3, i: wi / 1e3 };
-  if (s.usb_online === 1) {
-    const pr = protocolOf(s);
-    if (pr === 'PD' || pr === 'QC' || pr === 'PPS' || pr === 'PD/PPS') {
-      const uv = num(s.voltage_now), ui = num(s.current_now);
-      if (uv && uv > 0 && ui !== null) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
-    }
-  }
+  /* 只有 PD/QC/PPS 的 USB 输入读数可用；UFCS/VOOC/SVOOC 不读取输入功率 */
+  if (s.usb_online !== 1) return null;
+  const pr = protocolOf(s);
+  if (pr !== 'PD' && pr !== 'QC' && pr !== 'PPS' && pr !== 'PD/PPS') return null;
+  const uv = num(s.voltage_now), ui = num(s.current_now);
+  if (uv && uv > 0 && ui !== null) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
   return null;
 }
 
@@ -233,7 +229,7 @@ function handshakeOf(s, pr) {
 }
 
 async function portInfo() {
-  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"");
+  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done");
   const o = {};
   String(r.stdout || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
@@ -242,10 +238,6 @@ async function portInfo() {
       o[k] = /^-?\d+$/.test(v) ? Number(v) : v;
     }
   });
-  if (o.wired) {
-    const w = String(o.wired).split(/\s+/).map(Number);
-    if (w.length >= 3) { o.wired_online = w[0]; o.wired_ibus = w[1]; o.wired_vbus = w[2]; }
-  }
   return o;
 }
 
@@ -817,10 +809,16 @@ function banner() {
 
 function syncChartTabs(s) {
   const btn = document.querySelector('#chart-pick button[data-k="input"]');
-  if (!btn) return;
+  const note = $('#chart-note');
+  const pr = protocolOf(s);
+  const nonUsb = s.usb_online === 1 && /(UFCS|VOOC|SVOOC)/.test(pr);
   const ok = !!inputPower(s);
-  btn.hidden = !ok;
-  if (!ok && S.chartKey === 'input') {
+  if (btn) btn.hidden = !ok;
+  if (note) {
+    note.hidden = !nonUsb;
+    note.textContent = nonUsb ? '私有/UFCS 快充：输入功率不读取；请查看电池功率。握手功率是协议上限，不是实时功率。' : '';
+  }
+  if ((!ok || nonUsb) && S.chartKey === 'input') {
     S.chartKey = 'power';
     $$('#chart-pick button').forEach((b) => b.classList.toggle('on', b.dataset.k === 'power'));
   }

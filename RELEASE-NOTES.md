@@ -1,6 +1,7 @@
-# Ace6 充电模块 v1.1.16-ace6.27（私有协议输入读 WIRED）
+# Ace6 充电模块 v1.1.17-ace6.28（UFCS/私有协议不读输入）
 
-- 输入功率优先读 OPLUS `WIRED[online ibus(mA) vbus(mV)]` 遥测（dmesg），SVOOC/VOOC/UFCS 也能显示实际输入；PD/QC/PPS 在 WIRED 不可用时回退 USB `voltage_now/current_now`。
-- 实测 72%：WIRED 1.98A×4.79V≈9.5W（USB 侧只有 7.5W）；高功率 41.76W 时 USB 仅 0.1W，WIRED 是正确来源。
-- 未充电时仍隐藏输入，默认电池功率曲线；2S 双电芯功率/电压/关机电压修正保留。
-- 仓库发布模拟通过（run `52554365949`）后转正式。
+- **不再读取私有协议/UFCS 输入功率**：UFCS/VOOC/SVOOC 的 USB/WIRED 都没有经过验证，不能保证反映实际输入；不再尝试。
+- **输入只在 PD/QC/PPS 下显示**，走 USB `voltage_now/current_now`；未充电时隐藏。
+- **曲线区新增说明**：UFCS/VOOC/SVOOC 时显示“私有/UFCS 快充：输入功率不读取；请查看电池功率。握手功率是协议上限，不是实时功率。”，并自动切回电池功率曲线、隐藏输入功率按钮。
+- 保留：2S 双电芯修正、握手/`-oplus` 标识、机型/越狱拦截、字段精简。
+- 仓库发布模拟通过后再转正式。
