@@ -12,9 +12,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 6.5A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.1.19-ace6.30`（UFCS 也不读输入；合并限流；移除快充会话行）
+- 版本：`v1.1.20-ace6.31`（PPS 输入估算修正；握手优先 adapter_power；UFCS 也不读输入；合并限流）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.1.19-ace6.30**。UFCS/VOOC/SVOOC 都不读输入（实测 WIRED/USB 不可用）；限流合并为一行；移除冗余快充会话行；真机写入/启动/充电曲线未验证。刷前必须备份原厂 dtbo。
+- 状态：**v1.1.20-ace6.31**。PPS 下 `WIRED` 的 `ibus` 噪声（6/9）不再当 mA，输入行用 VBUS×电池侧电流估算并标注；握手优先 `/sys/class/oplus_chg/common/adapter_power`（当前 55000mW=55W）。UFCS/VOOC/SVOOC 都不读输入；真机写入/启动/充电曲线未验证。刷前必须备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -86,7 +86,7 @@
 
 ### 显示字段说明
 - **协议 / 握手**：PD/QC 的握手功率按 USB PDO（`voltage_max/current_max`）与输入限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率（`cpa_power`）。`UFCS-oplus`、`VOOC-oplus`、`SVOOC-oplus` 表示 OPPO 私有/定制协议；`PD`、`QC`、`PPS`、`UFCS`、`DCP` 为通用协议。
-- **输入**：USB 输入电压/电流/功率；**电池功率**：电池侧电压×电流，两者差值主要是系统负载/损耗。
+- **输入**：USB 输入电压/电流/功率；**电池功率**：电池侧 2S 电压×电流。PPS 下 `WIRED` 日志的 ibus 字段可能是噪声（常见 6/9，不是 mA），输入行改用“USB VBUS × 电池侧串联电流（PPS 估算）”并标注；`协议 / 握手` 优先用 `/sys/class/oplus_chg/common/adapter_power`，没有再用 `cpa_power`。
 - **CPA 上报功率** 已不进主界面：它是 OPLUS `wired_type_table` 的静态分类值（PD/QC 固定 18000mW），不代表 PD 合同/实际；PD 9V/3A 时仍可能报 18W。
 - Host dry-run 已验证：原厂 dtbo 生效 30/1940/10 处，uwu dtbo 生效 36/2328/12 处；AVB 打包模拟通过。**真机尚未验证。**
 

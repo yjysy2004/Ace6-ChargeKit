@@ -1,3 +1,10 @@
+# Ace6 充电模块 v1.1.20-ace6.31（PPS 输入/握手读取修复）
+
+- PPS/电荷泵下 `WIRED` 日志的 `ibus` 字段不是 mA（当前 6/9），旧逻辑会算出 0.05W；<100 视为噪声；PPS 输入改用 USB VBUS × 电池侧串联电流估算并标注“PPS 估算”。
+- `协议/握手` 优先读 `/sys/class/oplus_chg/common/adapter_power`（当前 55000mW=55W），没有再回退 `cpa_power`。
+- 当前 PPS 协商为 55W（11V×5A 档），实际电池侧约 40–45W；68W（11V×6.2A）未协商到，受 adapter_power/STEP_VOTER/LED_ON_VOTER 等限制；本次不默认改充电上限。
+- 其余沿用 v1.1.19-ace6.30。
+
 # Ace6 充电模块 v1.1.19-ace6.30（UFCS 输入隐藏、限流合并）
 
 - **UFCS 也不读取输入**：实测 UFCS 下 USB/WIRED 只有 0.1W 噪声（8.92V×0.01A），不是实际输入。现在只有 PD/QC/PPS 读输入；UFCS/VOOC/SVOOC 隐藏输入/输入功率图，曲线区提示“UFCS/私有直充：输入功率不读取；请查看电池功率”。

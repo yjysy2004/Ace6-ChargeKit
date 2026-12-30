@@ -212,9 +212,16 @@ function inputPower(s) {
   if (pr === 'UFCS' || pr === 'UFCS-oplus' || pr === 'VOOC-oplus' || pr === 'SVOOC-oplus') return null;
   if (pr !== 'PD' && pr !== 'QC' && pr !== 'PPS' && pr !== 'PD/PPS') return null;
   const on = num(s.wired_online), wi = num(s.wired_ibus), wv = num(s.wired_vbus);
-  if (on === 1 && wi && wv) return { w: (wi * wv) / 1e6, v: wv / 1e3, i: wi / 1e3 };
+  /* WIRED 的 ibus 在 PPS/电荷泵下可能不是 mA（常见值 6/9），<100 视为噪声，不能用来算功率 */
+  if (on === 1 && wi >= 100 && wv > 0) return { w: (wi * wv) / 1e6, v: wv / 1e3, i: wi / 1e3 };
   const uv = num(s.voltage_now), ui = num(s.current_now);
-  if (uv && uv > 0 && ui !== null) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
+  const batMa = absOr(s.current_ma);
+  if (pr === 'PPS' && uv > 0 && batMa !== null && batMa > 0) {
+    /* PPS + 2S 直充/电荷泵：输入约等于 VBUS × 电池侧串联电流；标注估算，避免用 WIRED 噪声算成 0.1W */
+    const v = uv / 1e6, i = batMa / 1e3;
+    return { w: v * i, v: v, i: i, est: true };
+  }
+  if (uv && uv > 0 && ui !== null && ui > 0) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
   return null;
 }
 
@@ -236,13 +243,13 @@ function handshakeOf(s, pr) {
     const i = (l !== null && l > 0) ? Math.min(c, l) : c;
     return { w: (v * i) / 1e12, text: (v / 1e6).toFixed(0) + 'V/' + (i / 1e6).toFixed(1) + 'A · ' + ((v * i) / 1e12).toFixed(1) + 'W' };
   }
-  const p = num(s.cpa_power);
+  const p = num(s.adapter_power) || num(s.cpa_power);
   if (p && p > 0) return { w: p / 1000, text: (p / 1000).toFixed(1) + 'W' };
   return null;
 }
 
 async function portInfo() {
-  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"");
+  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; for f in adapter_power cpa_power protocol_type; do v=$(cat /sys/class/oplus_chg/common/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"");
   const o = {};
   String(r.stdout || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
@@ -273,7 +280,7 @@ const INFO = [
     const h = handshakeOf(s, pr);
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
-  ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' : '--'; }, (s) => !!inputPower(s)],
+  ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' + (x.est ? '（PPS 估算）' : '') : '--'; }, (s) => !!inputPower(s)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
   ['限流', (s) => { const l = limitInfo(s); if (!l) return '--'; return l.ma + ' mA（' + l.via + (l.by ? ' · ' + (VOTER[l.by] || l.by) : '') + '）'; }, (s) => !!limitInfo(s)],
   ['充满预计', (s) => (num(s.time_to_full) > 0 ? Math.round(s.time_to_full / 60) + ' 分钟' : '--'), (s) => num(s.time_to_full) > 0],
