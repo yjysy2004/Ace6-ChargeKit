@@ -219,3 +219,8 @@ CI（`.github/workflows/ci.yml`）在 push / PR / 手动触发时执行：
     ├── unthrottle/
     └── webroot/
 ```
+
+## 发布方式（2026-12-30 起）
+
+- ChargeKit 不再单独发布模块 ZIP；随内核 AnyKernel3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
+- 独立发布工作流已移除；历史 Release 保留作回退记录。
