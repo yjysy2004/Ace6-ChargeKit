@@ -179,8 +179,8 @@ while true; do
         log "已恢复 horae（温控解限关闭）"
     fi
 
-    # 开屏解限应作用于运行时限流：SCREEN_RELAX=1 也剥 COOL_DOWN 票。
-    # THERMAL_RELAX 仍单独控制温度上限、horae 和 BATT_TEMP 保护。
+    # 开屏解限作用于运行时限流：SCREEN_RELAX=1 剥 HIDL/STRATEGY/USER/LED_ON；
+    # COOL_DOWN 属于温控票，只由 THERMAL_RELAX 控制；THERMAL_RELAX 仍单独控制 horae 和 BATT_TEMP 保护。
     # COOL_DOWN 属于温控票：只有 THERMAL_RELAX=1 才剥离；SCREEN_RELAX 只管亮屏/策略限流
     if [ "$tr" = "1" ]; then
         apply COOL_DOWN    "$LIFT_COOL_DOWN"    0                 "$NEUTRAL_COOL_DOWN"
