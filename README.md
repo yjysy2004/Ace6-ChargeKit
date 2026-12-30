@@ -12,9 +12,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 6.5A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.1.20-ace6.31`（PPS 输入估算修正；握手优先 adapter_power；UFCS 也不读输入；合并限流）
+- 版本：`v1.1.21-ace6.32`（温控兜底修复：THERMAL_RELAX=0 仍按 48/53°C 兜底；COOL_DOWN 只随 THERMAL_RELAX 剥离；启动清理遗留强制票；PPS 输入/握手修复保留）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.1.20-ace6.31**。PPS 下 `WIRED` 的 `ibus` 噪声（6/9）不再当 mA，输入行用 VBUS×电池侧电流估算并标注；握手优先 `/sys/class/oplus_chg/common/adapter_power`（当前 55000mW=55W）。UFCS/VOOC/SVOOC 都不读输入；真机写入/启动/充电曲线未验证。刷前必须备份原厂 dtbo。
+- 状态：**v1.1.21-ace6.32**。修复 `THERMAL_RELAX=0` 时温度兜底被置 999 的漏洞：现在关闭温控解限也按最高可设档 48/53°C 兜底；`COOL_DOWN`/`COOL_DOWN_VOTER` 只在 `THERMAL_RELAX=1` 时剥离，`SCREEN_RELAX=1` 不再误剥温控票；启动时清理上次进程遗留的 `.forced`。PPS 输入仍用 VBUS×电池侧电流估算、握手优先 `adapter_power`；UFCS/VOOC/SVOOC 不读输入。真机超温兜底行为待安装后复测；刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -42,9 +42,9 @@
 - **删除**了 battery-kit 上游的 `chg_boost`（UFCS 150W/14.6A、PPS 6.5A、CP 13.7A）档，避免误开和字段冲突。
 - 把 battery-kit 原本强制开启的 `rm_lcf`（移除 LCF）与 `ddrc`（深放解除）改成可选、默认关闭，保留原厂截止/放电保护。
 - 合并 unthrottle 运行时：
-  - `SCREEN_RELAX=1`（默认）：去掉亮屏/系统策略票（`HIDL`、`COOL_DOWN`、`STRATEGY`、`USER`、`LED_ON` 等）；
-  - `THERMAL_RELAX=0`（默认）：**保持原厂温控**，不剥离 `COOL_DOWN`/不停止 horae；
-  - `THERMAL_RELAX=1`：才剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；
+  - `SCREEN_RELAX=1`（默认）：去掉亮屏/系统策略票（`HIDL`、`STRATEGY`、`USER`、`LED_ON` 等）；**不再剥离 `COOL_DOWN`/`COOL_DOWN_VOTER`**；
+  - `THERMAL_RELAX=0`（默认）：**保持原厂温控**，不剥离 `COOL_DOWN`、不停止 horae；**温度兜底仍然生效，阈值取最高可设档 48/53°C**；
+  - `THERMAL_RELAX=1`：剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；可停 horae；
   - 温度上限超过 48/53 会被 `service.sh` 自动夹住。
 - 新增 `build.sh`、`tests/check.sh`、`tests/device-check.sh` 和 GitHub Actions CI。
 
@@ -59,9 +59,9 @@
 | `ddrc` | 关 | 保留原厂深放截止 |
 | `lock_votes` | 关 | 由 unthrottle 负责策略票 |
 | `fake_temp` / `cv_daemon` / `batt_therm` | 关 | 不使用温度伪装/恒压守护/温区抬高 |
-| `SCREEN_RELAX` | 1 | 默认解除亮屏策略限流；设 0 恢复原厂开屏限流 |
-| `THERMAL_RELAX` | 0 | 默认原厂温控；设 1 才启用可调温度上限 |
-| unthrottle 温度兜底 | 45/50°C，最高 48/53°C | 仅 `THERMAL_RELAX=1` 时生效 |
+| `SCREEN_RELAX` | 1 | 默认解除亮屏策略限流；设 0 恢复原厂开屏限流；不剥离 COOL_DOWN |
+| `THERMAL_RELAX` | 0 | 默认原厂温控（不剥 COOL_DOWN/不停 horae）；设 1 才启用可调温度上限/温控剥离 |
+| unthrottle 温度兜底 | 关闭时 48/53°C；开启时按 BATT/USB 设置（最高 48/53°C） | **始终生效**，不会因关闭温控解限而失效 |
 
 > PPS 的协议标签仍为 85（来自原规则），但 11V×6.5A 实际约 **71.5W**，不是 85W，更不是 120W。
 > UFCS 三方实际功率还取决于适配器 APDO；普通三方 UFCS 头通常只有 44W。
@@ -81,7 +81,7 @@
 - 机型别名：`OP6113L1`、`OP6113L1CN`、`ktm`、`ossi` 均映射到 `PLQ110`。
 - 内核与 dtbo 组合不匹配（如 R2 内核 + uwu dtbo）或无法识别时，安装直接中止，不写分区。
 - 安装结果写入模块 `env.conf`；`service.sh` 每次开机重新检测并刷新 `env.conf`（不写分区），刷内核后不需要重装模块。
-- `SCREEN_RELAX=1` 会剥离开屏/策略票，并移除 `COOL_DOWN` / `COOL_DOWN_VOTER`；`SCREEN_RELAX=0` 才保留原厂开屏限流。`THERMAL_RELAX=0` 仍保留 BATT_TEMP 等温度票，不停 horae。
+- `SCREEN_RELAX=1` 会剥离开屏/策略票（HIDL/STRATEGY/USER/LED_ON），**不再移除 `COOL_DOWN`/`COOL_DOWN_VOTER`**；`SCREEN_RELAX=0` 保留原厂开屏限流。`THERMAL_RELAX=0` 仍保留 COOL_DOWN、BATT_TEMP 等温度票且不停 horae，并在 48/53°C 仍触发兜底；`THERMAL_RELAX=1` 才剥离 COOL_DOWN/COOL_DOWN_VOTER 并按 `BATT_TEMP_LIMIT`/`USB_TEMP_LIMIT` 兜底。
 - 如果 `COOL_DOWN` 已为 0 但 `WIRED_ICL` 仍有 `SPEC_VOTER=2000`，那是规格票，不属于开屏解限范围；需要另查充电器/规格路径。
 
 ### 显示字段说明
@@ -106,13 +106,14 @@ WebUI「功能」页的「开屏与温控解限」卡片提供：总开关 `ENAB
 
 ```sh
 ENABLE=1          # 总开关；0=完全不动 voter
-SCREEN_RELAX=1    # 1=去亮屏/策略票；0=保留原厂开屏限流
-THERMAL_RELAX=0   # 0=原厂温控；1=启用温控解限
+SCREEN_RELAX=1    # 1=去亮屏/策略票（不剥 COOL_DOWN）；0=保留原厂开屏限流
+THERMAL_RELAX=0   # 0=原厂温控（兜底 48/53°C）；1=启用温控解限并按下面上限
 BATT_TEMP_LIMIT=45
 USB_TEMP_LIMIT=50
 ```
 
-- `THERMAL_RELAX=1` 时，温度上限最高只能到 `MAX_BATT_TEMP_LIMIT=48` / `MAX_USB_TEMP_LIMIT=53`。
+- `THERMAL_RELAX=1` 时，温度上限最高只能到 `MAX_BATT_TEMP_LIMIT=48` / `MAX_USB_TEMP_LIMIT=53`；`THERMAL_RELAX=0` 时兜底固定用这两个最高档。
+- 温度兜底在任何开关状态下都会生效；触发时撤销本模块全部强制并恢复 horae，降到「上限 - 回差」以下才重新接管。
 - 配置修改后约 1 秒轮询生效，无需重启。
 - 拔线、禁用模块、卸载会撤销本模块强制过的投票。
 - 修改温度或功率上限会显著增加发热与电池负荷，风险自担。

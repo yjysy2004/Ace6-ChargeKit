@@ -37,6 +37,12 @@ release_all() {
 
 trap 'release_all "进程退出"; exit 0' TERM INT HUP
 
+# 上次进程若被 SIGKILL/OOM 杀掉，.forced 会留下强制票；新进程先清理，再由本进程重新接管
+if [ -s "$STATE" ]; then
+    log "清理上次遗留强制项"
+    unforce_all
+fi
+
 # 处理单个投票项
 apply() {
     v=$1; lift=$2; cap=$3; neutral=$4
@@ -131,12 +137,14 @@ while true; do
     bt=$(temp_c "$BATT_Z"); ut=$(temp_c "$USB_Z")
     tr=${THERMAL_RELAX:-0}; sr=${SCREEN_RELAX:-1}
     bl=${BATT_TEMP_LIMIT:-45}; ul=${USB_TEMP_LIMIT:-50}; hy=${TEMP_HYSTERESIS:-3}
+    max_bl=${MAX_BATT_TEMP_LIMIT:-48}; max_ul=${MAX_USB_TEMP_LIMIT:-53}
     if [ "$tr" = "1" ]; then
-        # 可调上限锁定 48/53（battery-kit 支持的提升档），防止误配到更高
-        [ "$bl" -gt "${MAX_BATT_TEMP_LIMIT:-48}" ] && bl=${MAX_BATT_TEMP_LIMIT:-48}
-        [ "$ul" -gt "${MAX_USB_TEMP_LIMIT:-53}" ] && ul=${MAX_USB_TEMP_LIMIT:-53}
+        # 温控解限：使用可调上限（最高锁定 48/53，battery-kit 档）
+        [ "$bl" -gt "$max_bl" ] && bl=$max_bl
+        [ "$ul" -gt "$max_ul" ] && ul=$max_ul
     else
-        bl=999; ul=999
+        # 关闭温控解限：仍保留温度安全兜底，阈值取配置能设置到的最高档（48/53），不再等于关闭兜底
+        bl=$max_bl; ul=$max_ul
     fi
 
     if [ "$tripped" = "1" ]; then
@@ -173,7 +181,8 @@ while true; do
 
     # 开屏解限应作用于运行时限流：SCREEN_RELAX=1 也剥 COOL_DOWN 票。
     # THERMAL_RELAX 仍单独控制温度上限、horae 和 BATT_TEMP 保护。
-    if [ "$tr" = "1" ] || [ "$sr" = "1" ]; then
+    # COOL_DOWN 属于温控票：只有 THERMAL_RELAX=1 才剥离；SCREEN_RELAX 只管亮屏/策略限流
+    if [ "$tr" = "1" ]; then
         apply COOL_DOWN    "$LIFT_COOL_DOWN"    0                 "$NEUTRAL_COOL_DOWN"
     else
         is_forced_by_us COOL_DOWN && unforce COOL_DOWN
@@ -191,13 +200,13 @@ while true; do
         vooc_lift=""; pps_lift=""; ufcs_lift=""; fcc_lift=""; dis_lift=""
         icl_lift=""
     fi
-    if [ "$tr" = "1" ] || [ "$sr" = "1" ]; then
+    if [ "$tr" = "1" ]; then
         case " $icl_lift " in *" COOL_DOWN_VOTER "*) : ;; *) icl_lift="${icl_lift:+$icl_lift }COOL_DOWN_VOTER" ;; esac
     else
-        # 开屏/温控解限都关闭：COOL_DOWN_VOTER 继续按原厂温控参与 ICL 选举
+        # 关闭温控解限：COOL_DOWN_VOTER 继续按原厂温控参与 ICL 选举（即使 SCREEN_RELAX=1）
         icl_lift=$(printf '%s\n' "$icl_lift" | sed 's/COOL_DOWN_VOTER//g')
     fi
-    if [ "$sr" = "1" ] || [ "$tr" = "1" ]; then
+    if [ "$tr" = "1" ]; then
         case " $ufcs_lift " in *" COOL_DOWN_VOTER "*) : ;; *) ufcs_lift="${ufcs_lift:+$ufcs_lift }COOL_DOWN_VOTER" ;; esac
     else
         ufcs_lift=$(printf '%s\n' "$ufcs_lift" | sed 's/COOL_DOWN_VOTER//g')

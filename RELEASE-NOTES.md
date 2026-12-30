@@ -1,3 +1,10 @@
+# Ace6 充电模块 v1.1.21-ace6.32（温控兜底修复）
+
+- `THERMAL_RELAX=0` 时不再把温度上限置 999：关闭温控解限也按最高可设档 48/53°C 兜底。
+- `COOL_DOWN`/`COOL_DOWN_VOTER` 只在 `THERMAL_RELAX=1` 时剥离；`SCREEN_RELAX=1` 不再误剥温控票。
+- 启动时清理上次遗留的 `.forced`；保留 PPS 输入/握手显示修复。
+- Host 检查通过；真机超温兜底待装机复测。
+
 # Ace6 充电模块 v1.1.20-ace6.31（PPS 输入/握手读取修复）
 
 - PPS/电荷泵下 `WIRED` 日志的 `ibus` 字段不是 mA（当前 6/9），旧逻辑会算出 0.05W；<100 视为噪声；PPS 输入改用 USB VBUS × 电池侧串联电流估算并标注“PPS 估算”。
