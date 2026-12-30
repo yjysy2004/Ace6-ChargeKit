@@ -206,15 +206,24 @@ function protocolOf(s) {
 
 
 function inputPower(s) {
-  /* VOOC/SVOOC 不读；UFCS 先读 WIRED（待实测），PD/QC/PPS 用 WIRED 或 USB */
+  /* 只有 PD/QC/PPS 的输入读数可用；UFCS/VOOC/SVOOC 直充不读取（实测 WIRED/USB 均为噪声） */
   if (s.usb_online !== 1) return null;
   const pr = protocolOf(s);
-  if (pr === 'VOOC-oplus' || pr === 'SVOOC-oplus') return null;
+  if (pr === 'UFCS' || pr === 'UFCS-oplus' || pr === 'VOOC-oplus' || pr === 'SVOOC-oplus') return null;
+  if (pr !== 'PD' && pr !== 'QC' && pr !== 'PPS' && pr !== 'PD/PPS') return null;
   const on = num(s.wired_online), wi = num(s.wired_ibus), wv = num(s.wired_vbus);
   if (on === 1 && wi && wv) return { w: (wi * wv) / 1e6, v: wv / 1e3, i: wi / 1e3 };
-  if (pr === 'PD' || pr === 'QC' || pr === 'PPS' || pr === 'PD/PPS' || pr === 'UFCS' || pr === 'UFCS-oplus') {
-    const uv = num(s.voltage_now), ui = num(s.current_now);
-    if (uv && uv > 0 && ui !== null) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
+  const uv = num(s.voltage_now), ui = num(s.current_now);
+  if (uv && uv > 0 && ui !== null) return { w: (uv * ui) / 1e12, v: uv / 1e6, i: ui / 1e6 };
+  return null;
+}
+
+function limitInfo(s) {
+  /* 合并限流：有 OPLUS 快充会话时用快充限流；否则用 USB 输入限流 */
+  if (num(s.limit_ma) > 0) return { ma: s.limit_ma, via: '快充', by: s.limit_by };
+  const pr = protocolOf(s);
+  if (s.usb_online === 1 && (pr === 'PD' || pr === 'QC' || pr === 'PPS' || pr === 'PD/PPS') && num(s.input_current_limit) > 0) {
+    return { ma: num(s.input_current_limit), via: 'USB 输入', by: '' };
   }
   return null;
 }
@@ -265,10 +274,8 @@ const INFO = [
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
   ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' : '--'; }, (s) => !!inputPower(s)],
-  ['输入限流', (s) => fmt(s.input_current_limit, ' mA', 1000), (s) => !!inputPower(s)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
-  ['OPLUS 快充会话', (s) => { const m = {ufcs: 'UFCS', pps: 'PPS', vooc: 'VOOC', svooc: 'SVOOC'}; return m[String(s.session || '').toLowerCase()] || '--'; }, (s) => !!s.session],
-  ['OPLUS 快充限流', (s) => (num(s.limit_ma) > 0 ? s.limit_ma + ' mA (' + (VOTER[s.limit_by] || s.limit_by || '--') + ')' : '--'), (s) => num(s.limit_ma) > 0],
+  ['限流', (s) => { const l = limitInfo(s); if (!l) return '--'; return l.ma + ' mA（' + l.via + (l.by ? ' · ' + (VOTER[l.by] || l.by) : '') + '）'; }, (s) => !!limitInfo(s)],
   ['充满预计', (s) => (num(s.time_to_full) > 0 ? Math.round(s.time_to_full / 60) + ' 分钟' : '--'), (s) => num(s.time_to_full) > 0],
 ];
 
@@ -819,12 +826,12 @@ function syncChartTabs(s) {
   const btn = document.querySelector('#chart-pick button[data-k="input"]');
   const note = $('#chart-note');
   const pr = protocolOf(s);
-  const nonUsb = s.usb_online === 1 && /(VOOC|SVOOC)/.test(pr);
+  const nonUsb = s.usb_online === 1 && /(UFCS|VOOC|SVOOC)/.test(pr);
   const ok = !!inputPower(s);
   if (btn) btn.hidden = !ok;
   if (note) {
     note.hidden = !nonUsb;
-    note.textContent = nonUsb ? '私有 VOOC/SVOOC 直充：输入功率不读取；请查看电池功率。握手功率是协议上限，不是实时功率。' : '';
+    note.textContent = nonUsb ? 'UFCS/私有直充：输入功率不读取；请查看电池功率。握手功率是协议上限，不是实时功率。' : '';
   }
   if ((!ok || nonUsb) && S.chartKey === 'input') {
     S.chartKey = 'power';
