@@ -9,6 +9,9 @@ MODDIR=${0%/*}
 
 # 卸载前明确提示 DTBO 残留风险（不自动还原，保留原厂快照/救砖备份/用户配置）
 echo "Ace6 ChargeKit: DTBO 是分区级修改，卸载模块不会自动还原 DTBO；请先在 WebUI 点「还原为原厂」，或用 obk-restore.zip / fastboot 恢复。原厂快照、救砖备份和 /data/obk/unthrottle-config.conf 已保留。"
+if [ -f "$MODDIR/bin/dtbo-guard.sh" ]; then
+    sh "$MODDIR/bin/dtbo-guard.sh" status 2>&1 || true
+fi
 mkdir -p /data/obk 2>/dev/null
 printf '%s\n' "Ace6 ChargeKit 已卸载；模块不自动还原 DTBO。请先在 WebUI「还原为原厂」或用 obk-restore.zip 恢复；原厂快照与救砖备份保留在 /data/obk。" > /data/obk/DTBO-UNINSTALL-REMINDER.txt 2>/dev/null
 

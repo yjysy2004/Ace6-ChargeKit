@@ -81,6 +81,8 @@ O="$OBK --profiles $PROF --root $DATA --device $RULE"
 # 只复制旧模块的 unthrottle 配置/所有权状态/旧 .forced，不改 dtbo；用户配置另存 /data/obk 备份。
 OLD_MODULE=/data/adb/modules/ace6_charge_kit
 RUNTIME_BACKUP="$DATA/unthrottle-config.conf"
+# 保留安装包内置安全默认，配置损坏/迁移失败时回退
+cp -f "$MODPATH/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf.default" 2>/dev/null || true
 if [ "$OLD_MODULE" != "$MODPATH" ]; then
     if [ -f "$OLD_MODULE/unthrottle/config.conf" ]; then
         cp -f "$OLD_MODULE/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已保留旧版 unthrottle 配置"
@@ -113,6 +115,32 @@ if [ -f "$MODPATH/unthrottle/config.conf" ] && \
         ui_print "  已按 v1.1.24 新默认关闭开屏/温控解限（旧默认配置迁移；其他自定义值保留）"
     else
         ui_print "  警告：旧默认配置迁移失败，请安装后在 WebUI 关闭开屏/温控解限"
+    fi
+fi
+# 配置版本迁移（schema 2）：校验、损坏回退安全默认、标记幂等；记录迁移结果
+CFG_VER_FILE="$DATA/unthrottle-config.version"
+CFG_VER_WANT=2
+CFG_VER_CUR=$(cat "$CFG_VER_FILE" 2>/dev/null || echo 0)
+CFG_SAFE="$MODPATH/unthrottle/config.conf.default"
+CFG_MIG_LOG="$DATA/config-migration.log"
+if ! sh "$MODPATH/unthrottle/ui-config.sh" validate >/dev/null 2>&1; then
+    cp -f "$MODPATH/unthrottle/config.conf" "$DATA/unthrottle-config.invalid-$(date +%Y%m%d-%H%M%S).conf" 2>/dev/null || true
+    if [ -f "$CFG_SAFE" ]; then
+        cp -f "$CFG_SAFE" "$MODPATH/unthrottle/config.conf" 2>/dev/null
+        ui_print "  配置校验失败：已回退安全默认，旧配置另存 /data/obk"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') schema=$CFG_VER_WANT from=$CFG_VER_CUR invalid config -> safe default" >> "$CFG_MIG_LOG" 2>/dev/null
+    else
+        ui_print "  警告：配置校验失败且无安全默认；请安装后检查 unthrottle/config.conf"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') schema=$CFG_VER_WANT from=$CFG_VER_CUR invalid config, no default" >> "$CFG_MIG_LOG" 2>/dev/null
+    fi
+fi
+if [ "$CFG_VER_CUR" != "$CFG_VER_WANT" ]; then
+    if printf '%s\n' "$CFG_VER_WANT" > "$CFG_VER_FILE" 2>/dev/null; then
+        ui_print "  配置迁移完成（schema $CFG_VER_CUR -> $CFG_VER_WANT；保留用户设置）"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') schema $CFG_VER_CUR -> $CFG_VER_WANT ok" >> "$CFG_MIG_LOG" 2>/dev/null
+    else
+        ui_print "  警告：配置版本标记写入失败；下次安装会重试，配置保持已校验状态"
+        echo "$(date '+%Y-%m-%d %H:%M:%S') schema $CFG_VER_CUR -> $CFG_VER_WANT marker write failed" >> "$CFG_MIG_LOG" 2>/dev/null
     fi
 fi
 if ! cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null; then
@@ -204,6 +232,14 @@ BK="$($O --quiet backup 2>/dev/null)"
 if [ -n "$BK" ] && [ -f "$BK" ]; then
     ui_kv "备份"  "$BK"
     ui_kv "MD5"   "$(cat "$BK.md5" 2>/dev/null || md5sum "$BK" | awk '{print $1}')"
+    # v1.1.26：为备份镜像/restore.conf/snapshot 生成 SHA256 清单，供还原前校验
+    BH=$(sha256sum "$BK" 2>/dev/null | awk '{print $1}')
+    if [ -n "$BH" ]; then
+        { printf '%s  %s\n' "$BH" "$BK"; [ -f "$DATA/restore.conf" ] && printf '%s  %s\n' "$(sha256sum "$DATA/restore.conf" 2>/dev/null | awk '{print $1}')" "$DATA/restore.conf"; for s in "$DATA/stock/"*.snap; do [ -f "$s" ] && printf '%s  %s\n' "$(sha256sum "$s" 2>/dev/null | awk '{print $1}')" "$s"; done; } > "$DATA/backup.sha256" 2>/dev/null || true
+        ui_kv "SHA256" "$BH"
+    else
+        ui_print "  警告：备份镜像 SHA256 计算失败；还原前将无法做 SHA256 校验"
+    fi
     ui_nl
     ui_print "  这份备份在手机内部，真变砖时取不出来。"
     ack "请先把 ${BK%/*} 整个拷到电脑，然后继续。"

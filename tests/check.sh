@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.25-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.26-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -97,20 +97,29 @@ assert 'mv -f' in ui and 'trap' in ui
 assert "BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT" in app, "temperature save must be atomic in WebUI"
 assert '电池温度' in app and '尾插温度' in app and '温控状态' in app and '充电泵' in app
 assert 'PPS 状态' in app and 'PPS 请求' in app and 'APDO / 选择' in app and 'ppsDiag' in app
+assert '电池功率（2S 估算）' in app and '电池电压(原始)' in app
+assert 'dtbo-guard.sh pre-revert' in app and 'dtbo-guard.sh post-revert' in app and '还原校验失败' in app
 assert 'ppschg_ing' in app and 'pps_log' in app
 assert 'runReport' in app and 'unthrottle/action.sh' in app
 assert 'usb_temp' in app and 'cp_vin' in app and 'cp_work_mode' in app
 assert "SCREEN_RELAX: '0'" in app and "STOP_HORAE: '0'" in app
 assert 'runPanel' in (mod / 'webroot/index.html').read_text()
+guard = (mod / 'bin/dtbo-guard.sh').read_text()
+assert 'pre-revert' in guard and 'post-revert' in guard and 'sha256sum -c' in guard and 'DTBO 状态' in guard
+ui2 = (mod / 'unthrottle/ui-config.sh').read_text()
+assert 'validate)' in ui2 and 'config_validate' in ui2
 custom = (mod / "customize.sh").read_text()
 topun = (mod / "uninstall.sh").read_text()
 msvc = (mod / "service.sh").read_text()
 assert 'unthrottle-config.conf' in custom and 'OLD_MODULE' in custom and 'unthrottle/state/.' in custom and 'MODPATH/unthrottle/.forced' in custom
 assert '旧默认配置迁移' in custom and 'set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0' in custom
+assert 'CFG_VER_WANT=2' in custom and 'unthrottle-config.version' in custom and 'config-migration.log' in custom and 'config.conf.default' in custom
+assert 'backup.sha256' in custom and 'SHA256' in custom
 assert '警告：旧版 voter 状态保留失败' in custom and '警告：unthrottle 配置备份到 /data/obk 失败' in custom
 assert 'unthrottle-config.conf' in topun and 'rm -f /data/obk/service.log' in topun
 assert '外部冲突记录' in (mod / 'unthrottle/action.sh').read_text() and 'PPS / APDO' in (mod / 'unthrottle/action.sh').read_text()
 assert 'DTBO-UNINSTALL-REMINDER' in topun and '卸载模块不会自动还原' in topun
+assert 'dtbo-guard.sh' in topun and 'status' in topun
 assert 'ENV=mismatch' in msvc and '跳过本模块全部充电/dtbo 干预' in msvc
 assert '无法读取 dtbo 段数' in msvc and '跳过模块服务，不继续使用旧 env.conf' in msvc
 assert '内核已变化' not in msvc
@@ -161,7 +170,8 @@ sh -c '
 echo "== unthrottle config helper =="
 UT="$TMP/ut"
 mkdir -p "$UT"
-cp "$MOD/unthrottle/ui-config.sh" "$MOD/unthrottle/config.conf" "$UT/"
+cp "$MOD/unthrottle/ui-config.sh" "$MOD/unthrottle/common.sh" "$MOD/unthrottle/config.conf" "$UT/"
+sh "$UT/ui-config.sh" validate >/dev/null || fail "ui-config validate"
 sh "$UT/ui-config.sh" get > "$TMP/ut.out" || fail "ui-config get"
 grep -qx 'SCREEN_RELAX=0' "$TMP/ut.out" || fail "ui-config get"
 sh "$UT/ui-config.sh" set SCREEN_RELAX 1 >/dev/null || fail "ui-config set toggle"

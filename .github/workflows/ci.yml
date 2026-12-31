@@ -28,6 +28,9 @@ jobs:
       - name: PPS static + APDO parser tests (kernel/real-device tests SKIPPED)
         run: sh tests/test-pps.sh
 
+      - name: DTBO backup SHA256 / restore guard host tests
+        run: sh tests/test-dtbo.sh
+
       - name: Build module zip
         run: bash build.sh
 

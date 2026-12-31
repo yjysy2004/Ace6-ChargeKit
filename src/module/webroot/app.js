@@ -138,9 +138,9 @@ const S = {
 /* ------------------------------------------------------------ 监控 ---- */
 
 const METRICS = [
-  { k: 'vbat_mv',    t: '电池组电压', u: 'mV', calc: (s) => { const v = num(s.vbat_mv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
+  { k: 'vbat_mv',    t: '电池组电压（2S 估算）', u: 'mV', calc: (s) => { const v = num(s.vbat_mv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
   { k: 'current_ma', t: '电流',   u: 'mA', calc: (s) => absOr(s.current_ma), fix: 0 },
-  { k: 'power',      t: '电池功率', u: 'W', calc: (s) => {
+  { k: 'power',      t: '电池功率（2S 估算）', u: 'W', calc: (s) => {
       const v = num(s.vbat_mv), i = absOr(s.current_ma);
       return (v && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null; }, fix: 2 },
   { k: 'temp_dc',    t: '温度',   u: '°C', calc: (s) => {
@@ -148,7 +148,7 @@ const METRICS = [
   { k: 'fcc',        t: '满充容量', u: 'mAh' },
   { k: 'rm',         t: '剩余',   u: 'mAh' },
   { k: 'cycle_count',t: '循环',   u: '' },
-  { k: 'vbat_uv',    t: '电池组关机电压', u: 'mV', calc: (s) => { const v = num(s.vbat_uv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
+  { k: 'vbat_uv',    t: '电池组关机电压（2S 估算）', u: 'mV', calc: (s) => { const v = num(s.vbat_uv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
 ];
 
 function renderMetrics(s) {
@@ -308,7 +308,8 @@ const INFO = [
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
   ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' + (x.est ? '（PPS 估算）' : '') : '--'; }, (s) => !!inputPower(s)],
-  ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['电池功率（2S 估算）', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W（估算，2S 拓扑待确认）' : '--'; }],
+  ['电池电压(原始)', (s) => { const v = num(s.vbat_mv); return v === null ? '--' : v + ' mV（obk vbat_mv，2S/单节定义待确认）'; }],
   ['电池电流', (s) => { const i = num(s.current_ma); return i === null ? '--' : i + ' mA'; }],
   ['限流', (s) => { const l = limitInfo(s); if (!l) return '--'; return l.ma + ' mA（' + l.via + (l.by ? ' · ' + (VOTER[l.by] || l.by) : '') + '）'; }, (s) => !!limitInfo(s)],
   ['限流来源', (s) => { const l = limitInfo(s); if (!l) return '--'; return (l.by ? (VOTER[l.by] || l.by) : 'USB 输入限流'); }, (s) => !!limitInfo(s)],
@@ -843,8 +844,14 @@ async function loadSystem() {
 async function doRevert() {
   const ok = await confirmBox('还原为原厂',
     '将把整个 dtbo 还原为原厂内容，包括必需的 LCF 改动，并停掉温度伪装、恒压守护、' +
-    '充电限流解除等运行时改动。完成后需要重启。');
+    '充电限流解除等运行时改动。还原前会校验备份 SHA256；完成后需要重启。');
   if (!ok) return;
+  const pre = await shell('sh ' + MOD + '/bin/dtbo-guard.sh pre-revert');
+  if (pre.code !== 0) {
+    appendLog((pre.stdout || '') + (pre.stderr || ''));
+    await noticeBox('拒绝还原', errLine(pre, '备份缺失或 SHA256 校验失败；未执行还原') + '。');
+    return;
+  }
   toast('正在还原');
   const r = await exclusive(() => obk('prof revert'));
   if (r.code !== 0) {
@@ -855,7 +862,14 @@ async function doRevert() {
   S.pending = {};
   await loadSections();
   await loadSystem();
-  const rb = await confirmBox('已还原', 'dtbo 已回到原厂内容。现在重启？');
+  const post = await shell('sh ' + MOD + '/bin/dtbo-guard.sh post-revert');
+  const stateOk = !!(S.dtbo && (S.dtbo.reverted || S.dtbo.stock));
+  if (post.code !== 0 || !stateOk) {
+    appendLog((post.stdout || '') + (post.stderr || '') + '\nobk state reverted=' + (S.dtbo && S.dtbo.reverted) + ' stock=' + (S.dtbo && S.dtbo.stock));
+    await noticeBox('还原校验失败', '备份/分区校验未通过，或 obk 未报告已还原；请勿重启，检查系统页日志。');
+    return;
+  }
+  const rb = await confirmBox('已还原并校验', 'dtbo 已回到原厂内容，备份与状态校验通过。现在重启？');
   if (rb) await shell('svc power reboot || reboot');
 }
 

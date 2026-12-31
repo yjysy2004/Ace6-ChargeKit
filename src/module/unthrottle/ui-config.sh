@@ -25,6 +25,11 @@ validate_pair() {
 }
 
 case "$1" in
+validate)
+    . "${0%/*}/common.sh" 2>/dev/null || { echo "invalid (cannot load validator)" >&2; exit 1; }
+    if [ -r "$CONF" ] && config_validate "$CONF"; then echo ok; exit 0; fi
+    echo invalid >&2; exit 1
+    ;;
 get)
     for k in ENABLE SCREEN_RELAX THERMAL_RELAX STOP_HORAE BATT_TEMP_LIMIT USB_TEMP_LIMIT; do
         printf '%s=%s\n' "$k" "$(getval "$k")"
