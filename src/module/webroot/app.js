@@ -262,7 +262,34 @@ async function portInfo() {
     const w = String(o.wired).split(/\s+/).map(Number);
     if (w.length >= 3) { o.wired_online = w[0]; o.wired_ibus = w[1]; o.wired_vbus = w[2]; }
   }
+  const p2 = await shell("for f in ppschg_ing ppschg_power fast_charge; do v=$(cat /sys/class/oplus_chg/battery/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; PL=$(dmesg 2>/dev/null | grep -E 'pdo|adapter max_curr|final max_curr|set PPS power|Itarget=|req_vol=' | tail -n 16 | tr '\n' '|'); [ -n \"$PL\" ] && echo \"pps_log=$PL\"");
+  String(p2.stdout || '').trim().split('\n').forEach((line) => {
+    const i = line.indexOf('=');
+    if (i > 0) {
+      const k = line.slice(0, i), v = line.slice(i + 1);
+      o[k] = /^-?\d+$/.test(v) ? Number(v) : v;
+    }
+  });
   return o;
+}
+
+/* PPS/APDO 只读日志解析：驱动日志有记录才显示，没有就 UNKNOWN */
+function ppsDiag(s) {
+  const logs = String(s.pps_log || '').split('|').filter(Boolean);
+  const pdos = {};
+  let adapter = null, ppsPower = null, reqVol = null, itarget = null;
+  logs.forEach((ln) => {
+    let m = ln.match(/pdo\[(\d+)\]: voltage\[(\d+)-(\d+)mV,\s*max current\[(\d+)mA/);
+    if (m) pdos[m[1]] = { i: +m[1], vmin: +m[2], vmax: +m[3], imax: +m[4] };
+    if ((m = ln.match(/adapter max_curr = (\d+)/))) adapter = +m[1];
+    if ((m = ln.match(/final max_curr = (\d+)/)) && adapter === null) adapter = +m[1];
+    if ((m = ln.match(/set PPS power to (\d+)/))) ppsPower = +m[1];
+    if ((m = ln.match(/Itarget=(\d+)/))) itarget = +m[1];
+    if ((m = ln.match(/req_vol=(\d+)/))) reqVol = +m[1];
+  });
+  const list = Object.values(pdos).sort((a, b) => a.i - b.i);
+  const chosen = list.filter((p) => p.vmin <= 11000 && p.vmax >= 11000).sort((a, b) => b.imax - a.imax)[0] || null;
+  return { list, adapter, ppsPower, reqVol, itarget, chosen };
 }
 
 const STATUS_ZH = { Charging: '充电中', Discharging: '放电中', Full: '已充满', 'Not charging': '未充电', Unknown: '未知' };
@@ -297,6 +324,24 @@ const INFO = [
     const v = num(s.cp_vin), m = num(s.cp_work_mode);
     if (v === null) return 'CP 节点未公开（待核实，不猜测）';
     return 'CP 输入 ' + (v / 1000).toFixed(2) + ' V · 模式 ' + (m === null ? '?' : m) + '；CP 输出节点未公开（待核实）';
+  }],
+  ['PPS 状态', (s) => {
+    if (s.ppschg_ing === undefined) return 'UNKNOWN（ppschg_ing 节点不可读）';
+    return 'ppschg_ing=' + s.ppschg_ing + (s.ppschg_power !== undefined ? ' · ppschg_power=' + s.ppschg_power : '');
+  }],
+  ['PPS 请求', (s) => {
+    const d = ppsDiag(s);
+    if (d.reqVol === null && d.itarget === null) return 'UNKNOWN（dmesg 无 PPS 请求记录）';
+    return 'Vreq=' + (d.reqVol === null ? 'UNKNOWN' : d.reqVol + ' mV') +
+           ' · Ireq=' + (d.itarget === null ? 'UNKNOWN' : d.itarget + ' mA') + '（dmesg 读取）';
+  }],
+  ['APDO / 选择', (s) => {
+    const d = ppsDiag(s);
+    if (!d.list.length) return 'UNKNOWN（未读到 APDO 能力日志）';
+    const a = d.list.map((p) => '#' + p.i + ' ' + p.vmin + '–' + p.vmax + ' mV/' + p.imax + ' mA').join('；');
+    return a + ' · 选择=' + (d.chosen ? '#' + d.chosen.i + '（按覆盖11V最大电流推断）' : 'UNKNOWN') +
+           ' · adapter_max_curr=' + (d.adapter === null ? 'UNKNOWN' : d.adapter + ' mA') +
+           ' · CPA功率=' + (d.ppsPower === null ? 'UNKNOWN' : d.ppsPower);
   }],
   ['充满预计', (s) => (num(s.time_to_full) > 0 ? Math.round(s.time_to_full / 60) + ' 分钟' : '--'), (s) => num(s.time_to_full) > 0],
 ];

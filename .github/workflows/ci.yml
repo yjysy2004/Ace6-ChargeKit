@@ -25,6 +25,9 @@ jobs:
       - name: Service simulation tests (lock / duplicate / SIGTERM / horae retry)
         run: sh tests/test-service.sh
 
+      - name: PPS static + APDO parser tests (kernel/real-device tests SKIPPED)
+        run: sh tests/test-pps.sh
+
       - name: Build module zip
         run: bash build.sh
 

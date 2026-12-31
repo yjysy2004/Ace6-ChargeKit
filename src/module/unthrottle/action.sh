@@ -34,6 +34,15 @@ if [ -s "$VOTERS" ]; then
     echo "== 其他/旧启动所有权记录（不清理）=="
     grep -v "|${OWNER_ID}|${BOOT_ID}|" "$VOTERS" 2>/dev/null | head -n 10
 fi
+if [ -s "$CONFLICTS" ]; then
+    echo
+    echo "== 外部冲突记录（不清理外部值）=="
+    cat "$CONFLICTS" 2>/dev/null
+fi
+echo
+echo "== PPS / APDO（只读日志，无记录即 UNKNOWN）=="
+dmesg 2>/dev/null | grep -E 'pdo|adapter max_curr|final max_curr|set PPS power|Itarget=|req_vol=' | tail -n 12
+echo "ppschg_ing=$(cat "$SYS/class/oplus_chg/battery/ppschg_ing" 2>/dev/null) ppschg_power=$(cat "$SYS/class/oplus_chg/battery/ppschg_power" 2>/dev/null)"
 echo
 echo "== 最近日志 =="
 tail -n 15 "$LOG" 2>/dev/null

@@ -1,3 +1,8 @@
+# Ace6 充电模块 v1.1.25-ace6.36（PPS 10.95A 软件入口）
+
+- PPS 软件电流入口 6500→10950mA；PPS 协议标签 85W→120W；UFCS/PD/QC 不变；高温/IBAT/高低压回退仍 6500；11V 由出厂 DTSI+驱动 clamp。
+- WebUI 增加 PPS/APDO 诊断与 voter 冲突字段；DTBO SHA/配置版本/2S 功率仍在待办，真机未验证。
+
 # Ace6 充电模块 v1.1.24-ace6.35（安全优化与协议审计）
 
 - 默认 SCREEN_RELAX/THERMAL_RELAX/STOP_HORAE=0；旧默认配置升级一次性迁移；不改任何 UFCS/PPS/PD/QC/CP 电流参数。

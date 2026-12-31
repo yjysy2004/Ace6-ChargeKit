@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.24-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.25-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -59,12 +59,15 @@ assert "qc-iclmax-ma = <3000>" in pdqc
 assert "input-power-mw = <2500 2500 7500 10000 15000 27000 27000>" in pdqc
 assert "protocol_list" not in pdqc, "pdqc_27w must not overlap protocol_list"
 assert "curr_max_ma = <10950>" in ufcs
-assert "curr_max_ma = <6500>" in ufcs
 assert "input_curr_max_ma = <0x2ac6 0x00>" in ufcs
 assert "ufcs_strategy_normal_current = <10950>" in ufcs
 assert "ufcs_over_high_or_low_current = <10950>" in ufcs
-assert "pps_strategy_normal_current = <6500>" in ufcs
-assert "pps_over_high_or_low_current = <6500>" in ufcs
+assert "pps_strategy_normal_current = <10950>" in ufcs
+assert "pps_over_high_or_low_current = <6500>" in ufcs, "PPS high/low temp fallback must stay 6500"
+assert "pps_strategy_high_current = <6500 6500 6500 6500 6500 6500>" in ufcs, "PPS high-temp strategy caps must stay 6500"
+assert "pps_ibat_over_third = <6500>" in ufcs and "pps_ibat_over_oplus = <6500>" in ufcs, "PPS IBAT protection must stay 6500"
+assert "protocol_list = <0x04 0x78 0x03 0x78 0x02 0x78 0x01 0x1b 0x05 0x1b>" in ufcs, "PPS protocol tag 120W, UFCS/PD/QC unchanged"
+assert "target_vbus" not in ufcs and "pps_max_volt" not in ufcs, "11V cap is factory DTSI/driver; do not invent/override"
 assert "ufcs_full_" not in ufcs and "pps_full_" not in ufcs, "full voltage must stay stock"
 
 assert "hm_gki" not in common
@@ -93,6 +96,8 @@ assert '7500' in un and 'COOL_DOWN' in un
 assert 'mv -f' in ui and 'trap' in ui
 assert "BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT" in app, "temperature save must be atomic in WebUI"
 assert '电池温度' in app and '尾插温度' in app and '温控状态' in app and '充电泵' in app
+assert 'PPS 状态' in app and 'PPS 请求' in app and 'APDO / 选择' in app and 'ppsDiag' in app
+assert 'ppschg_ing' in app and 'pps_log' in app
 assert 'runReport' in app and 'unthrottle/action.sh' in app
 assert 'usb_temp' in app and 'cp_vin' in app and 'cp_work_mode' in app
 assert "SCREEN_RELAX: '0'" in app and "STOP_HORAE: '0'" in app
@@ -104,6 +109,7 @@ assert 'unthrottle-config.conf' in custom and 'OLD_MODULE' in custom and 'unthro
 assert '旧默认配置迁移' in custom and 'set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0' in custom
 assert '警告：旧版 voter 状态保留失败' in custom and '警告：unthrottle 配置备份到 /data/obk 失败' in custom
 assert 'unthrottle-config.conf' in topun and 'rm -f /data/obk/service.log' in topun
+assert '外部冲突记录' in (mod / 'unthrottle/action.sh').read_text() and 'PPS / APDO' in (mod / 'unthrottle/action.sh').read_text()
 assert 'DTBO-UNINSTALL-REMINDER' in topun and '卸载模块不会自动还原' in topun
 assert 'ENV=mismatch' in msvc and '跳过本模块全部充电/dtbo 干预' in msvc
 assert '无法读取 dtbo 段数' in msvc and '跳过模块服务，不继续使用旧 env.conf' in msvc
