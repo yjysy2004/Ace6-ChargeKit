@@ -1,10 +1,27 @@
 #!/system/bin/sh
-# Restricted reader/writer for unthrottle/config.conf, used by the WebUI.
-# Only the keys and value ranges below are accepted.
-CONF="${0%/*}/config.conf"
+# Restricted atomic reader/writer for unthrottle/config.conf, used by the WebUI.
+# Usage: ui-config.sh get | set <key> <value> [<key2> <value2> ...]
+CONF="${ACE6_CONF:-${0%/*}/config.conf}"
 
 getval() {
     sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -n 1
+}
+
+validate_pair() {
+    k=$1; v=$2
+    case "$k" in
+    ENABLE|SCREEN_RELAX|THERMAL_RELAX|STOP_HORAE)
+        case "$v" in 0|1) ;; *) echo "invalid $k=$v" >&2; return 1 ;; esac ;;
+    BATT_TEMP_LIMIT)
+        case "$v" in ''|*[!0-9]*) echo "invalid $k=$v" >&2; return 1 ;; esac
+        { [ "$v" -ge 35 ] && [ "$v" -le 48 ]; } 2>/dev/null || { echo "$k must be 35..48" >&2; return 1; } ;;
+    USB_TEMP_LIMIT)
+        case "$v" in ''|*[!0-9]*) echo "invalid $k=$v" >&2; return 1 ;; esac
+        { [ "$v" -ge 35 ] && [ "$v" -le 53 ]; } 2>/dev/null || { echo "$k must be 35..53" >&2; return 1; } ;;
+    *)
+        echo "unsupported key: $k" >&2; return 1 ;;
+    esac
+    return 0
 }
 
 case "$1" in
@@ -14,34 +31,37 @@ get)
     done
     ;;
 set)
-    key="$2"
-    val="$3"
-    case "$key" in
-    ENABLE|SCREEN_RELAX|THERMAL_RELAX|STOP_HORAE)
-        case "$val" in 0|1) ;; *) echo "invalid $key=$val" >&2; exit 2 ;; esac
-        ;;
-    BATT_TEMP_LIMIT)
-        case "$val" in ''|*[!0-9]*) echo "invalid $key=$val" >&2; exit 2 ;; esac
-        [ "$val" -ge 35 ] && [ "$val" -le 48 ] || { echo "BATT_TEMP_LIMIT must be 35..48" >&2; exit 2; }
-        ;;
-    USB_TEMP_LIMIT)
-        case "$val" in ''|*[!0-9]*) echo "invalid $key=$val" >&2; exit 2 ;; esac
-        [ "$val" -ge 35 ] && [ "$val" -le 53 ] || { echo "USB_TEMP_LIMIT must be 35..53" >&2; exit 2; }
-        ;;
-    *)
-        echo "unsupported key: $key" >&2
+    shift
+    if [ $# -lt 2 ] || [ $(( $# % 2 )) -ne 0 ]; then
+        echo "usage: $0 set <key> <value> [<key2> <value2> ...]" >&2
         exit 2
-        ;;
-    esac
-    if grep -q "^$key=" "$CONF"; then
-        sed -i "s/^$key=.*/$key=$val/" "$CONF"
-    else
-        printf '%s=%s\n' "$key" "$val" >> "$CONF"
     fi
-    printf '%s=%s\n' "$key" "$val"
+    tmp="$CONF.tmp.$$"
+    out="$CONF.out.$$"
+    trap 'rm -f "$tmp" "$out" 2>/dev/null' EXIT HUP INT TERM
+    if [ -f "$CONF" ]; then cp -f "$CONF" "$tmp" 2>/dev/null || { echo "cannot copy config" >&2; exit 1; }
+    else : > "$tmp" || { echo "cannot create temp config" >&2; exit 1; }; fi
+    : > "$out" || exit 1
+    while [ $# -ge 2 ]; do
+        k=$1; v=$2; shift 2
+        validate_pair "$k" "$v" || exit 2
+        if grep -q "^$k=" "$tmp" 2>/dev/null; then
+            sed -i "s/^$k=.*/$k=$v/" "$tmp" 2>/dev/null || { echo "sed failed" >&2; exit 1; }
+        else
+            printf '%s=%s\n' "$k" "$v" >> "$tmp" || exit 1
+        fi
+        grep -qx "$k=$v" "$tmp" 2>/dev/null || { echo "verify failed: $k" >&2; exit 1; }
+        printf '%s=%s\n' "$k" "$v" >> "$out"
+    done
+    # 完整写入后才原子替换；替换前再次确认文件可读且关键行都在
+    [ -s "$tmp" ] || { echo "empty temp config" >&2; exit 1; }
+    mv -f "$tmp" "$CONF" 2>/dev/null || { echo "atomic replace failed" >&2; exit 1; }
+    chmod 0644 "$CONF" 2>/dev/null || true
+    cat "$out"
+    rm -f "$out" 2>/dev/null
     ;;
 *)
-    echo "usage: $0 get | set <key> <value>" >&2
+    echo "usage: $0 get | set <key> <value> [<key2> <value2> ...]" >&2
     exit 2
     ;;
 esac

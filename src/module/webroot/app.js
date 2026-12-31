@@ -469,10 +469,10 @@ function runtimeCmd(id, on) {
 
 /* unthrottle 的开关不在 obk 的 profile 里，走独立的受限配置脚本 */
 const UT_KEYS = [
-  ['ENABLE', '启用运行时解限', '总开关；关闭后不剥离任何策略票'],
-  ['SCREEN_RELAX', '解除开屏限流', '开启=去掉亮屏/系统策略票；关闭=恢复原厂开屏限流'],
-  ['THERMAL_RELAX', '温控解限', '关闭=原厂温控（默认）；开启=启用温度上限并剥离温控票'],
-  ['STOP_HORAE', '温控解限时停止 horae 服务', '只在“温控解限”开启时生效'],
+  ['ENABLE', '启用运行时解限', '总开关；关闭后不剥离任何策略票并撤销本模块的强制'],
+  ['SCREEN_RELAX', '解除开屏限流', '开启=去掉亮屏/系统策略票（不再剥离 COOL_DOWN）；关闭=恢复原厂开屏限流'],
+  ['THERMAL_RELAX', '温控解限', '关闭=原厂温控，兜底按 48/53°C；开启=按温度上限（默认 45/50，最高 48/53）并剥离温控票'],
+  ['STOP_HORAE', '温控解限时停止 horae 服务', '只在“温控解限”开启时生效；恢复时验证并重试'],
 ];
 
 function renderUnthrottle() {
@@ -532,14 +532,16 @@ async function saveUtTemp() {
   if (!okNum(b) || !okNum(u)) { toast('温度上限必须是整数'); return; }
   if (+b < 35 || +b > 48) { toast('电池温度上限需在 35–48°C'); return; }
   if (+u < 35 || +u > 53) { toast('尾插温度上限需在 35–53°C'); return; }
-  const r = await exclusive(async () => {
-    let x = await shell('sh ' + MOD + '/unthrottle/ui-config.sh set BATT_TEMP_LIMIT ' + String(+b));
-    if (x.code !== 0) return x;
-    x = await shell('sh ' + MOD + '/unthrottle/ui-config.sh set USB_TEMP_LIMIT ' + String(+u));
-    return x;
-  });
-  if (r.code === 0) toast('温度上限已保存');
-  else toast('保存失败：' + errLine(r, '无法写入温度上限'));
+  /* 两个温度在同一次命令里校验并原子替换配置，避免只保存一半 */
+  const r = await exclusive(() =>
+    shell('sh ' + MOD + '/unthrottle/ui-config.sh set BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT ' + String(+u)));
+  if (r.code === 0 &&
+      r.stdout.indexOf('BATT_TEMP_LIMIT=' + String(+b)) >= 0 &&
+      r.stdout.indexOf('USB_TEMP_LIMIT=' + String(+u)) >= 0) {
+    toast('温度上限已保存（原子写入）');
+  } else {
+    toast('保存失败：' + errLine(r, '无法写入温度上限'));
+  }
   await loadUnthrottle();
 }
 

@@ -1,23 +1,38 @@
 #!/system/bin/sh
 # 管理器里点「执行」时显示当前状态（只读）
 MODDIR=${0%/*}
+CONF=$MODDIR/config.conf
 . "$MODDIR/common.sh"
-. "$MODDIR/config.conf"
+config_defaults
+load_config || true
 
-B=/sys/class/power_supply/battery
-echo "电量 $(cat $B/capacity)%  状态 $(cat $B/status)  电流 $(cat $B/current_now) mA"
-echo "电池 $(temp_c "$(zone_of battery)")°C / 上限 ${BATT_TEMP_LIMIT}°C"
-echo "尾插 $(temp_c "$(zone_of usb_therm)")°C / 上限 ${USB_TEMP_LIMIT}°C"
-echo "horae: $(getprop init.svc.horae)"
+B=$SYS/class/power_supply/battery
+echo "电量 $(cat $B/capacity 2>/dev/null)%  状态 $(cat $B/status 2>/dev/null)  电流 $(cat $B/current_now 2>/dev/null) mA"
+b=$(temp_c "$(zone_of battery)"); u=$(temp_c "$(zone_of usb_therm)")
+[ "$b" = "999" ] && b="读取失败"
+[ "$u" = "999" ] && u="读取失败"
+echo "电池 ${b}°C / 上限 ${BATT_TEMP_LIMIT}°C（关闭温控解限时兜底取 ${MAX_BATT_TEMP_LIMIT}°C）"
+echo "尾插 ${u}°C / 上限 ${USB_TEMP_LIMIT}°C（关闭温控解限时兜底取 ${MAX_USB_TEMP_LIMIT}°C）"
+echo "horae: $(getprop init.svc.horae 2>/dev/null)"
+if [ -d "$LOCK_DIR" ]; then
+    echo "unthrottle 实例: pid=$(cat "$LOCK_DIR/pid" 2>/dev/null) boot=$(cat "$LOCK_DIR/boot" 2>/dev/null)"
+else
+    echo "unthrottle 实例: 未运行/无锁"
+fi
 echo
-echo "== 本模块正在强制的投票项 =="
-if [ -s "$STATE" ]; then
-    for v in $(cat "$STATE"); do
-        echo "$v = $(cat $VT/$v/force_val)"
-        grep 'en=1' "$VT/$v/status" | sed 's/^[^:]*: /    /'
+echo "== 本模块拥有的投票项（state/voters.conf）=="
+owned=$(owned_voters)
+if [ -n "$owned" ]; then
+    for v in $owned; do
+        echo "$v = $(cat $VT/$v/force_val 2>/dev/null)（原 force_val=$(voter_field "$v" 5)）"
+        grep 'en=1' "$VT/$v/status" 2>/dev/null | sed 's/^[^:]*: /    /'
     done
 else
     echo "（无）"
+fi
+if [ -s "$VOTERS" ]; then
+    echo "== 其他/旧启动所有权记录（不清理）=="
+    grep -v "|${OWNER_ID}|${BOOT_ID}|" "$VOTERS" 2>/dev/null | head -n 10
 fi
 echo
 echo "== 最近日志 =="

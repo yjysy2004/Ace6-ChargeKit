@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.21-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.22-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -35,6 +35,10 @@ prof = (mod / "profiles/PLQ110.rule").read_text()
 common = (mod / "profiles/common.rule").read_text()
 cfg = (mod / "unthrottle/config.conf").read_text()
 svc = (mod / "unthrottle/service.sh").read_text()
+uc = (mod / "unthrottle/common.sh").read_text()
+un = (mod / "unthrottle/uninstall.sh").read_text()
+ui = (mod / "unthrottle/ui-config.sh").read_text()
+app = (mod / "webroot/app.js").read_text()
 
 def section(text, name):
     m = re.search(r"^\[" + re.escape(name) + r"\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
@@ -76,7 +80,15 @@ assert "bl=999" not in svc, "temperature guard must not be disabled"
 assert 'max_bl=${MAX_BATT_TEMP_LIMIT:-48}' in svc and 'max_ul=${MAX_USB_TEMP_LIMIT:-53}' in svc
 assert 'bl=$max_bl; ul=$max_ul' in svc, "tr=0 should guard at MAX temps"
 assert 'if [ "$tr" = "1" ]; then\n        apply COOL_DOWN' in svc, "COOL_DOWN only under THERMAL_RELAX=1"
-assert '清理上次遗留强制项' in svc
+assert 'acquire_lock' in svc and 'release_lock' in svc
+assert 'load_config' in svc and '. "$CONF"' not in svc
+assert 'temp_c' in svc and 'if [ "$bt" = "999" ]' in svc
+assert 'set_voter' in svc and 'migrate_legacy' in svc and 'recover_horae' in svc
+assert 'voters.conf' in uc and 'state_add' in uc and 'release_voter' in uc
+assert 'for v in COOL_DOWN VOOC_CURR' not in un
+assert '7500' in un and 'COOL_DOWN' in un
+assert 'mv -f' in ui and 'trap' in ui
+assert "BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT" in app, "temperature save must be atomic in WebUI"
 assert "BATT_TEMP_LIMIT=45" in cfg
 assert "USB_TEMP_LIMIT=50" in cfg
 assert "MAX_BATT_TEMP_LIMIT=48" in cfg

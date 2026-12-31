@@ -19,6 +19,9 @@ jobs:
       - name: Static checks
         run: bash tests/check.sh
 
+      - name: Host simulation tests (voter ownership / temp / config / lock)
+        run: sh tests/test-unthrottle.sh
+
       - name: Build module zip
         run: bash build.sh
 
