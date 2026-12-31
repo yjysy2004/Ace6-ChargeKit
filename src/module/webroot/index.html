@@ -3,17 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Ace6 充电模块（改版）</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f6f8">
+<title>Ace6 充电中心 · ChargeKit</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div id="app">
   <header class="top">
     <div class="brand">
-      <h1>Ace6 <em>充电模块</em></h1>
+      <div class="kicker"><span class="live-dot"></span>ACE6 · CHARGEKIT</div>
+      <h1>Ace6 <em>充电中心</em></h1>
       <p id="subtitle">正在读取</p>
     </div>
-    <button id="refresh" class="ghost" type="button">刷新</button>
+    <div class="top-act">
+      <span class="chip">COUI</span>
+      <button id="refresh" class="ghost round" type="button" aria-label="刷新">刷新</button>
+    </div>
   </header>
 
   <nav class="tabs" role="tablist">
@@ -208,6 +214,11 @@
       </div>
     </section>
   </main>
+
+  <footer class="foot">
+    <span>Ace6 ChargeKit</span>
+    <span>本地 WebUI · 无网络请求</span>
+  </footer>
 
   <div id="toast" class="toast" hidden></div>
   <div id="modal" class="modal" hidden>
