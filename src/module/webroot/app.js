@@ -309,7 +309,7 @@ const INFO = [
   }],
   ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' + (x.est ? '（PPS 估算）' : '') : '--'; }, (s) => !!inputPower(s)],
   ['电池功率（2S 估算）', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W（估算，2S 拓扑待确认）' : '--'; }],
-  ['电池电压(原始)', (s) => { const v = num(s.vbat_mv); return v === null ? '--' : v + ' mV（obk vbat_mv，2S/单节定义待确认）'; }],
+  ['电池电压（原始读数，未×2）', (s) => { const v = num(s.vbat_mv); return v === null ? '--' : v + ' mV（当前 obk vbat_mv 原始读数；2S/单节定义待确认）'; }],
   ['电池电流', (s) => { const i = num(s.current_ma); return i === null ? '--' : i + ' mA'; }],
   ['限流', (s) => { const l = limitInfo(s); if (!l) return '--'; return l.ma + ' mA（' + l.via + (l.by ? ' · ' + (VOTER[l.by] || l.by) : '') + '）'; }, (s) => !!limitInfo(s)],
   ['限流来源', (s) => { const l = limitInfo(s); if (!l) return '--'; return (l.by ? (VOTER[l.by] || l.by) : 'USB 输入限流'); }, (s) => !!limitInfo(s)],

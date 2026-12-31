@@ -93,10 +93,10 @@ body{
   position:sticky;top:calc(8px + var(--safe-top));z-index:20;
   display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;
   margin:0 -4px 16px;padding:5px;
-  background:color-mix(in srgb,var(--surface) 82%,transparent);
+  background:var(--surface);
   border:1px solid var(--line);border-radius:999px;
   box-shadow:var(--shadow-soft);
-  -webkit-backdrop-filter:blur(18px) saturate(1.2);backdrop-filter:blur(18px) saturate(1.2);
+  
 }
 .tabs::-webkit-scrollbar{display:none}
 .tab{
@@ -107,9 +107,8 @@ body{
 }
 .tab:hover{color:var(--ink)}
 .tab.is-on{background:var(--ink);color:var(--surface);box-shadow:0 3px 10px rgba(0,0,0,.16)}
-.view{display:none;animation:rise .22s ease both}
+.view{display:none}
 .view.is-on{display:block}
-@keyframes rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 
 /* 卡片 */
 .card{
