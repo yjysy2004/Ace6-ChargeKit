@@ -14,7 +14,8 @@ mkdir -p "$ROOT/dist"
 OUT="$ROOT/dist/Ace6-ChargeKit-${VERSION}.zip"
 rm -f "$OUT" "$OUT.sha256"
 STAGE="$(mktemp -d)"
-trap 'rm -rf "$STAGE"' EXIT
+SRC_STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE" "$SRC_STAGE"' EXIT
 cp -a "$MOD/." "$STAGE/"
 chmod 0755 "$STAGE/bin/obk" "$STAGE/customize.sh" "$STAGE/service.sh" \
     "$STAGE/uninstall.sh" "$STAGE/unthrottle/service.sh" \
@@ -23,13 +24,17 @@ chmod 0755 "$STAGE/bin/obk" "$STAGE/customize.sh" "$STAGE/service.sh" \
 sha256sum "$OUT" > "$OUT.sha256"
 echo "built: $OUT"
 cat "$OUT.sha256"
-# 如果存在 git 工作树，同时生成完整源码包（供回滚/审计）
-if [ -d "$ROOT/.git" ]; then
-    SRC_OUT="$ROOT/dist/Ace6-ChargeKit-${VERSION}-source.zip"
-    rm -f "$SRC_OUT" "$SRC_OUT.sha256"
-    if git -C "$ROOT" archive --format=zip --prefix="Ace6-ChargeKit-${VERSION}-src/" -o "$SRC_OUT" HEAD 2>/dev/null; then
-        sha256sum "$SRC_OUT" > "$SRC_OUT.sha256"
-        echo "source: $SRC_OUT"
-        cat "$SRC_OUT.sha256"
-    fi
+# 同时生成完整源码包（供回滚/审计）。打包工作树内容而非 git HEAD：
+# 这样构建后尚未提交的改动也会进入源码包，避免源码 ZIP 落后于模块 ZIP。
+# 排除 .git 与 dist（构建产物）。
+SRC_OUT="$ROOT/dist/Ace6-ChargeKit-${VERSION}-source.zip"
+rm -f "$SRC_OUT" "$SRC_OUT.sha256"
+PREFIX="Ace6-ChargeKit-${VERSION}-src"
+mkdir -p "$SRC_STAGE/$PREFIX"
+cp -a "$ROOT/." "$SRC_STAGE/$PREFIX/" 2>/dev/null || true
+rm -rf "$SRC_STAGE/$PREFIX/.git" "$SRC_STAGE/$PREFIX/dist" 2>/dev/null || true
+if (cd "$SRC_STAGE" && zip -qr "$SRC_OUT" "$PREFIX"); then
+    sha256sum "$SRC_OUT" > "$SRC_OUT.sha256"
+    echo "source: $SRC_OUT"
+    cat "$SRC_OUT.sha256"
 fi
