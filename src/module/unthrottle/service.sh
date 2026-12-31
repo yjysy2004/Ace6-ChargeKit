@@ -35,14 +35,32 @@ horae_stopped=0   # horae 是否由本模块停止
 unplug=0          # 连续检测到未充电的次数
 unplug_t=0        # 拔线时刻（秒）
 
-release_all() {
-    unforce_all
+retry_horae() {
     if [ "$horae_stopped" = "1" ] || [ -f "$HORAE_STATE" ]; then
         if start_horae; then
             horae_stopped=0
+            log "horae 恢复重试成功"
         fi
     fi
-    [ "$active" = "1" ] && log "全部复原：${1:-释放}"
+}
+
+release_all() {
+    unforce_all
+    h_ok=1
+    if [ "$horae_stopped" = "1" ] || [ -f "$HORAE_STATE" ]; then
+        if start_horae; then
+            horae_stopped=0
+        else
+            h_ok=0
+        fi
+    fi
+    if [ "$active" = "1" ]; then
+        if [ "$h_ok" = "1" ]; then
+            log "全部复原：${1:-释放}"
+        else
+            log "已释放强制但 horae 尚未恢复：${1:-释放}（将重试）"
+        fi
+    fi
     active=0
 }
 
@@ -157,11 +175,15 @@ while true; do
     if [ "$bt" = "999" ] || [ "$ut" = "999" ]; then
         if [ "$sensor_bad" != "1" ]; then
             log "温度传感器异常（电池=${bt} 尾插=${ut}），停止解限并交还系统"
+            sensor_bad=1
+            tripped=1
+            active=1
+            release_all "温度传感器异常：电池 ${bt} 尾插 ${ut}"
+        else
+            # 已经释放过：保持状态，只重试未恢复的 horae，不重复 release/日志
+            tripped=1
+            retry_horae
         fi
-        sensor_bad=1
-        tripped=1
-        active=1
-        release_all "温度传感器异常：电池 ${bt} 尾插 ${ut}"
         sleep "$POLL"
         continue
     fi
@@ -183,6 +205,8 @@ while true; do
     fi
 
     if [ "$tripped" = "1" ]; then
+        # tripped 期间若 horae 还没恢复成功，每个周期都重试，避免遗漏
+        retry_horae
         if [ "$bt" -lt $((bl - hy)) ] && [ "$ut" -lt $((ul - hy)) ]; then
             tripped=0
             log "温度回落（电池 ${bt}°C 尾插 ${ut}°C），重新接管"

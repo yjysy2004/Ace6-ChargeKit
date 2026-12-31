@@ -89,16 +89,24 @@ if [ "$OLD_MODULE" != "$MODPATH" ]; then
     fi
     if [ -d "$OLD_MODULE/unthrottle/state" ]; then
         mkdir -p "$MODPATH/unthrottle/state" 2>/dev/null
-        cp -a "$OLD_MODULE/unthrottle/state/." "$MODPATH/unthrottle/state/" 2>/dev/null || true
-        rm -rf "$MODPATH/unthrottle/state/runtime.lock" 2>/dev/null
-        ui_print "  已保留旧版 voter 所有权状态（启动时校验）"
+        if cp -a "$OLD_MODULE/unthrottle/state/." "$MODPATH/unthrottle/state/" 2>/dev/null; then
+            rm -rf "$MODPATH/unthrottle/state/runtime.lock" 2>/dev/null
+            ui_print "  已保留旧版 voter 所有权状态（启动时校验）"
+        else
+            ui_print "  警告：旧版 voter 状态保留失败，请检查旧模块/存储空间"
+        fi
     fi
     if [ -f "$OLD_MODULE/unthrottle/.forced" ]; then
-        cp -f "$OLD_MODULE/unthrottle/.forced" "$MODPATH/unthrottle/.forced" 2>/dev/null || true
-        ui_print "  已保留旧版 .forced（仅归档，不清系统 force）"
+        if cp -f "$OLD_MODULE/unthrottle/.forced" "$MODPATH/unthrottle/.forced" 2>/dev/null; then
+            ui_print "  已保留旧版 .forced（仅归档，不清系统 force）"
+        else
+            ui_print "  警告：旧版 .forced 保留失败，请检查旧模块/存储空间"
+        fi
     fi
 fi
-cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null || true
+if ! cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null; then
+    ui_print "  警告：unthrottle 配置备份到 /data/obk 失败"
+fi
 
 ui_nl
 ui_print "  Ace6 充电模块"

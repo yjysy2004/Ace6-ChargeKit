@@ -228,6 +228,26 @@ assert_eq "$(cat "$UVT/VOOC_CURR/force_active" 2>/dev/null)" 0 "uninstall clears
 assert_eq "$(cat "$UVT/VOOC_CURR/force_val" 2>/dev/null)" 7500 "uninstall keeps VOOC force_val"
 grep -q '可确认的 v1.0 遗留' "$T/ulog" && ok || bad "uninstall legacy log missing"
 
+
+# ---- L2: system-forced conflict log is deduplicated ----
+mkv SYS2_CURR 1 999
+set_voter SYS2_CURR 5000 0 "" >/dev/null 2>&1
+set_voter SYS2_CURR 5000 0 "" >/dev/null 2>&1
+cnt=$(grep -c 'SYS2_CURR 已被其他程序强制' "$LOG" 2>/dev/null)
+assert_eq "$cnt" 1 "conflict log deduplicated"
+assert_eq "$(cat "$ACE6_VT/SYS2_CURR/force_val" 2>/dev/null)" 999 "system-forced val preserved (2)"
+
+# ---- M1: state_add failure rolls back force immediately ----
+rm -f "$VOTERS"; mkdir "$VOTERS"
+mkv SFAIL 0 100
+set_voter SFAIL 5000 0 "" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 2 "state_add failure rc"
+assert_eq "$(fa SFAIL)" 0 "state_add failure rolled back active"
+assert_eq "$(fv SFAIL)" 100 "state_add failure restored orig val"
+voter_owned SFAIL; assert_eq "$?" 1 "state_add failure no ownership"
+grep -q '所有权记录写入失败' "$LOG" && ok || bad "state_add failure log missing"
+rmdir "$VOTERS"; cp -f /dev/null "$VOTERS"
+
 # ---- ui-config write failure ----
 ACE6_CONF="$T/no-such-dir/config.conf" sh "$UD/ui-config.sh" set BATT_TEMP_LIMIT 46 >/dev/null 2>&1; rc=$?
 assert_eq "$rc" 1 "ui-config unwritable target rc"

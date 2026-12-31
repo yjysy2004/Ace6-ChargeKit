@@ -2,11 +2,16 @@
 # Read-only compatibility probe for OnePlus Ace 6 (PLQ110).
 # Run on the device; does not write any node or partition.
 MOD=/data/adb/modules/ace6_charge_kit
+gprop() {
+    if command -v getprop >/dev/null 2>&1; then getprop "$@"
+    elif [ -x /system/bin/getprop ]; then /system/bin/getprop "$@"
+    else echo; fi
+}
 
 echo "== device =="
-getprop ro.product.vendor.name
-getprop ro.product.name
-getprop ro.build.display.id
+gprop ro.product.vendor.name
+gprop ro.product.name
+gprop ro.build.display.id
 uname -a
 
 echo "== module =="

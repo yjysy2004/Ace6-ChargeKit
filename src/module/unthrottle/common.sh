@@ -8,6 +8,7 @@ VOTERS=$STATE_DIR/voters.conf
 OWNER_FILE=$STATE_DIR/owner.conf
 LOCK_DIR=$STATE_DIR/runtime.lock
 HORAE_STATE=$STATE_DIR/horae.state
+CONFLICTS=$STATE_DIR/conflicts.conf
 CONFIG_VALID=$STATE_DIR/config.valid
 LEGACY_STATE=$MODDIR/.forced
 LOG=${ACE6_LOG:-$MODDIR/run.log}
@@ -180,7 +181,13 @@ load_config() {
 # ===== 所有权状态 =====
 state_init() {
     mkdir -p "$STATE_DIR" 2>/dev/null || return 1
-    [ -f "$VOTERS" ] || : > "$VOTERS" 2>/dev/null || return 1
+    if [ ! -f "$VOTERS" ]; then
+        cp -f /dev/null "$VOTERS" 2>/dev/null || return 1
+    fi
+    [ -w "$VOTERS" ] || return 1
+    probe="$STATE_DIR/.write_probe.$$"
+    cp -f /dev/null "$probe" 2>/dev/null || return 1
+    rm -f "$probe" 2>/dev/null
     return 0
 }
 
@@ -202,13 +209,40 @@ state_drop() {
     [ -f "$VOTERS" ] || return 0
     st_tmp=$VOTERS.tmp.$$
     grep -v "^$1|" "$VOTERS" > "$st_tmp" 2>/dev/null
-    mv -f "$st_tmp" "$VOTERS" 2>/dev/null || rm -f "$st_tmp" 2>/dev/null
+    grc=$?
+    # grep -v 返回 1 表示没有剩余行（合法，文件变空）；返回 >1 才是读取错误
+    if [ "$grc" -le 1 ] && mv -f "$st_tmp" "$VOTERS" 2>/dev/null; then
+        return 0
+    fi
+    rm -f "$st_tmp" 2>/dev/null
+    return 1
+}
+
+# 冲突日志去重：同一 voter 同一状态只记录一次，避免每个轮询周期刷日志
+conflict_once() {
+    v=$1; sig=$2; msg=$3
+    [ -d "$STATE_DIR" ] || return 0
+    cur=$(grep "^$v|" "$CONFLICTS" 2>/dev/null | tail -n 1)
+    if [ "$cur" = "$v|$sig" ]; then return 0; fi
+    log "$msg"
+    ctmp=$CONFLICTS.tmp.$$
+    { grep -v "^$v|" "$CONFLICTS" 2>/dev/null; printf '%s|%s\n' "$v" "$sig"; } > "$ctmp" 2>/dev/null && mv -f "$ctmp" "$CONFLICTS" 2>/dev/null || rm -f "$ctmp" 2>/dev/null
+}
+
+clear_conflict() {
+    [ -f "$CONFLICTS" ] || return 0
+    grep -q "^$1|" "$CONFLICTS" 2>/dev/null || return 0
+    ctmp=$CONFLICTS.tmp.$$
+    grep -v "^$1|" "$CONFLICTS" > "$ctmp" 2>/dev/null
+    crc=$?
+    if [ "$crc" -le 1 ] && mv -f "$ctmp" "$CONFLICTS" 2>/dev/null; then :; else rm -f "$ctmp" 2>/dev/null; fi
 }
 
 state_add() {
-    # state_add <voter> <orig_active> <orig_val> <written_val>
-    [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null
-    printf '%s|%s|%s|%s|%s|%s|%s\n' "$1" "$OWNER_ID" "$BOOT_ID" "${2:-0}" "${3:-0}" "$4" "$(date +%s)" >> "$VOTERS" 2>/dev/null
+    # state_add <voter> <orig_active> <orig_val> <written_val>；失败返回非 0
+    [ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null || return 1
+    printf '%s|%s|%s|%s|%s|%s|%s\n' "$1" "$OWNER_ID" "$BOOT_ID" "${2:-0}" "${3:-0}" "$4" "$(date +%s)" >> "$VOTERS" 2>/dev/null || return 1
+    return 0
 }
 
 state_update() {
@@ -234,27 +268,35 @@ set_voter() {
             # 系统已释放：移除所有权记录，下面按未接管重新申请
             state_drop "$v"
         elif [ "$fv" != "$w" ]; then
-            log "$v 所有权冲突：当前 force_val=${fv:-?} 非本模块写入($w)，放弃接管"
-            state_drop "$v"
+            conflict_once "$v" "owned fv=${fv:-?} w=$w" "$v 所有权冲突：当前 force_val=${fv:-?} 非本模块写入($w)，放弃接管"
+            state_drop "$v" || log "$v 所有权记录移除失败"
             return 1
         else
-            [ "$fv" = "$res" ] && return 0
+            orig_owned=$(voter_field "$v" 5)
+            [ "$fv" = "$res" ] && { clear_conflict "$v"; return 0; }
             if ! echo "$res" > "$VT/$v/force_val" 2>/dev/null; then log "$v 写 force_val 失败"; return 2; fi
             if ! echo 1 > "$VT/$v/force_active" 2>/dev/null; then log "$v 写 force_active 失败"; return 2; fi
             nfv=$(cat "$VT/$v/force_val" 2>/dev/null)
             if [ "$nfv" != "$res" ]; then
                 log "$v 更新后校验失败（得到 ${nfv:-?}），放弃所有权"
-                state_drop "$v"
+                state_drop "$v" || log "$v 所有权记录移除失败"
                 return 2
             fi
-            state_update "$v" "$res" || true
+            if ! state_update "$v" "$res"; then
+                log "$v 所有权记录更新失败，回滚强制值"
+                echo 0 > "$VT/$v/force_active" 2>/dev/null
+                echo "${orig_owned:-0}" > "$VT/$v/force_val" 2>/dev/null
+                state_drop "$v" || log "$v 所有权记录移除失败"
+                return 2
+            fi
+            clear_conflict "$v"
             log "$v = $res（更新，剔除 $lifted 票）"
             return 0
         fi
     fi
 
     if [ "$fa" = "1" ]; then
-        log "$v 已被其他程序强制（force_val=${fv:-?}），拒绝接管"
+        conflict_once "$v" "sys fa=$fa fv=${fv:-?}" "$v 已被其他程序强制（force_val=${fv:-?}），拒绝接管"
         return 1
     fi
 
@@ -272,7 +314,14 @@ set_voter() {
         echo "$orig_val" > "$VT/$v/force_val" 2>/dev/null
         return 2
     fi
-    state_add "$v" "0" "$orig_val" "$res"
+    if ! state_add "$v" "0" "$orig_val" "$res"; then
+        log "$v 所有权记录写入失败，立即撤销强制"
+        echo 0 > "$VT/$v/force_active" 2>/dev/null
+        echo "$orig_val" > "$VT/$v/force_val" 2>/dev/null
+        state_drop "$v" || true
+        return 2
+    fi
+    clear_conflict "$v"
     log "$v = $res（接管，剔除 $lifted 票）"
     return 0
 }
@@ -288,8 +337,8 @@ release_voter() {
     case "$fa" in 0|1) ;; *) fa="" ;; esac
     case "$fv" in ''|*[!0-9-]*) fv="" ;; esac
     if [ "$fa" = "1" ] && [ "$fv" != "$w" ]; then
-        log "$v 强制值已被外部修改（当前 ${fv:-?}，原写入 $w），不清理，仅放弃所有权"
-        state_drop "$v"
+        conflict_once "$v" "release fv=${fv:-?} w=$w" "$v 强制值已被外部修改（当前 ${fv:-?}，原写入 $w），不清理，仅放弃所有权"
+        state_drop "$v" || log "$v 所有权记录移除失败"
         return 1
     fi
     if [ "$fa" = "1" ]; then
@@ -303,7 +352,8 @@ release_voter() {
             echo "$orig" > "$VT/$v/force_val" 2>/dev/null || true
         fi
     fi
-    state_drop "$v"
+    clear_conflict "$v"
+    state_drop "$v" || log "$v 所有权记录移除失败"
     return 0
 }
 

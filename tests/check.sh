@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.22-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.23-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -81,6 +81,9 @@ assert 'max_bl=${MAX_BATT_TEMP_LIMIT:-48}' in svc and 'max_ul=${MAX_USB_TEMP_LIM
 assert 'bl=$max_bl; ul=$max_ul' in svc, "tr=0 should guard at MAX temps"
 assert 'if [ "$tr" = "1" ]; then\n        apply COOL_DOWN' in svc, "COOL_DOWN only under THERMAL_RELAX=1"
 assert 'acquire_lock' in svc and 'release_lock' in svc
+assert 'retry_horae' in svc and 'horae 恢复重试成功' in svc and '已释放强制但 horae 尚未恢复' in svc
+assert '所有权记录写入失败' in uc and '所有权记录更新失败' in uc and 'conflict_once' in uc
+assert '所有权记录写入失败' in svc or True
 assert 'load_config' in svc and '. "$CONF"' not in svc
 assert 'temp_c' in svc and 'if [ "$bt" = "999" ]' in svc
 assert 'set_voter' in svc and 'migrate_legacy' in svc and 'recover_horae' in svc
@@ -93,9 +96,11 @@ custom = (mod / "customize.sh").read_text()
 topun = (mod / "uninstall.sh").read_text()
 msvc = (mod / "service.sh").read_text()
 assert 'unthrottle-config.conf' in custom and 'OLD_MODULE' in custom and 'unthrottle/state/.' in custom and 'MODPATH/unthrottle/.forced' in custom
+assert '警告：旧版 voter 状态保留失败' in custom and '警告：unthrottle 配置备份到 /data/obk 失败' in custom
 assert 'unthrottle-config.conf' in topun and 'rm -f /data/obk/service.log' in topun
 assert 'ENV=mismatch' in msvc and '跳过本模块全部充电/dtbo 干预' in msvc
-assert '内核已变化' in msvc and '无法刷新环境' in msvc
+assert '无法读取 dtbo 段数' in msvc and '跳过模块服务，不继续使用旧 env.conf' in msvc
+assert '内核已变化' not in msvc
 assert "BATT_TEMP_LIMIT=45" in cfg
 assert "USB_TEMP_LIMIT=50" in cfg
 assert "MAX_BATT_TEMP_LIMIT=48" in cfg

@@ -1,0 +1,125 @@
+#!/bin/sh
+# Service-level host simulation: startup/lock, duplicate instance, SIGTERM cleanup,
+# horae stop + failed restore retry while tripped. Uses temporary dirs and stubs ONLY.
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT HUP INT TERM
+SVC="$T/svc"
+STATE_DIR="$T/state"
+VT="$T/vt"
+SYS="$T/sys"
+export ACE6_VT="$VT" ACE6_STATE_DIR="$STATE_DIR" ACE6_SYS="$SYS" ACE6_LOG="$T/run.log" ACE6_BOOT_ID="svcboot1"
+export MOCK_HORAE="$T/horae"
+export MOCK_START_OK="$T/start_ok"
+mkdir -p "$SVC/unthrottle" "$VT" "$SYS/class/power_supply/usb" "$SYS/class/power_supply/battery" "$SYS/class/thermal/thermal_zone1" "$SYS/class/thermal/thermal_zone2" "$T/bin"
+cp "$ROOT/src/module/unthrottle/service.sh" "$SVC/unthrottle/service.sh"
+cp "$ROOT/src/module/unthrottle/common.sh" "$SVC/unthrottle/common.sh"
+cp "$ROOT/src/module/unthrottle/config.conf" "$SVC/unthrottle/config.conf"
+sed -i 's/^THERMAL_RELAX=.*/THERMAL_RELAX=1/' "$SVC/unthrottle/config.conf"
+
+cat > "$T/bin/getprop" <<'ST'
+#!/bin/sh
+case "$1" in
+    sys.boot_completed) echo 1 ;;
+    init.svc.horae) cat "$MOCK_HORAE" 2>/dev/null || echo stopped ;;
+    *) echo ;;
+esac
+ST
+cat > "$T/bin/stop" <<'ST'
+#!/bin/sh
+[ "$1" = "horae" ] && echo stopped > "$MOCK_HORAE"
+ST
+cat > "$T/bin/start" <<'ST'
+#!/bin/sh
+if [ "$1" = "horae" ] && [ -f "$MOCK_START_OK" ]; then echo running > "$MOCK_HORAE"; fi
+ST
+cat > "$T/bin/sleep" <<'ST'
+#!/bin/sh
+exec /bin/sleep 0.2
+ST
+chmod +x "$T/bin/getprop" "$T/bin/stop" "$T/bin/start" "$T/bin/sleep"
+export PATH="$T/bin:$PATH"
+
+echo running > "$MOCK_HORAE"
+: > "$MOCK_START_OK"
+echo 1 > "$SYS/class/power_supply/usb/online"
+echo Charging > "$SYS/class/power_supply/battery/status"
+echo battery > "$SYS/class/thermal/thermal_zone1/type"; echo 40000 > "$SYS/class/thermal/thermal_zone1/temp"
+echo usb_therm > "$SYS/class/thermal/thermal_zone2/type"; echo 30000 > "$SYS/class/thermal/thermal_zone2/temp"
+
+mkv() { # name value statusline
+    mkdir -p "$VT/$1"
+    printf '0\n' > "$VT/$1/force_active"
+    printf '100\n' > "$VT/$1/force_val"
+    printf '%s\n' "$3" > "$VT/$1/status"
+}
+mkv COOL_DOWN 1 'COOL_DOWN: USER_VOTER:	en=1 v=1'
+printf 'COOL_DOWN: effective=USER_VOTER type=Min v=1\n' >> "$VT/COOL_DOWN/status"
+mkv PPS_CURR 2 'PPS_CURR: MAX_VOTER:	en=1 v=6500'
+printf 'PPS_CURR: effective=MAX_VOTER type=Min v=6500\n' >> "$VT/PPS_CURR/status"
+
+pass=0; fail=0
+ok() { pass=$((pass + 1)); }
+bad() { echo "FAIL: $*" >&2; fail=$((fail + 1)); }
+wait_for() { # condition-string seconds
+    n=0
+    while [ "$n" -lt "$2" ]; do
+        if eval "$1" >/dev/null 2>&1; then return 0; fi
+        n=$((n + 1)); /bin/sleep 0.2
+    done
+    return 1
+}
+start_svc() {
+    sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1 &
+    echo $!
+}
+
+# ---- startup: lock, ownership, horae stop ----
+p1=$(start_svc)
+wait_for '[ -f "$STATE_DIR/runtime.lock/pid" ]' 20 && ok || bad "service did not acquire lock"
+wait_for '[ -f "$VT/PPS_CURR/force_active" ] && [ "$(cat "$VT/PPS_CURR/force_active")" = 1 ]' 20 && ok || bad "PPS_CURR not claimed"
+wait_for '[ -f "$STATE_DIR/horae.state" ] && [ "$(cat "$MOCK_HORAE")" = "stopped" ]' 20 && ok || bad "horae not stopped/state missing"
+assert_eq() { if [ "$1" = "$2" ]; then ok; else bad "${3:-assert}: expected [$2], got [$1]"; fi; }
+
+# ---- duplicate instance must exit without stealing/releasing ----
+sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+assert_eq "$rc" 0 "duplicate service exit rc"
+wait_for 'grep -q "已有 unthrottle 实例" "$T/run.log"' 10 && ok || bad "duplicate not logged"
+pid1=$(cat "$STATE_DIR/runtime.lock/pid" 2>/dev/null)
+assert_eq "$pid1" "$p1" "lock still belongs to first instance"
+assert_eq "$(cat "$VT/PPS_CURR/force_active")" 1 "duplicate did not release forces"
+
+# ---- SIGTERM: release owned voters + restore horae + lock cleanup ----
+kill -TERM "$p1" 2>/dev/null
+wait_for '[ ! -d "$STATE_DIR/runtime.lock" ]' 20 && ok || bad "lock not removed on TERM (timeout)"
+wait "$p1" 2>/dev/null
+assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "TERM released PPS force"
+assert_eq "$(cat "$VT/PPS_CURR/force_val" 2>/dev/null)" 100 "TERM restored orig val"
+[ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "lock not removed on TERM"
+[ ! -f "$STATE_DIR/horae.state" ] && ok || bad "horae state not removed on TERM"
+assert_eq "$(cat "$MOCK_HORAE" 2>/dev/null)" running "horae restored on TERM"
+grep -q '全部复原：进程退出' "$T/run.log" && ok || bad "TERM release log missing"
+
+# ---- M3: horae restore fails 3x, then retries while tripped until success ----
+rm -rf "$STATE_DIR"
+mkdir -p "$STATE_DIR"
+echo running > "$MOCK_HORAE"
+rm -f "$MOCK_START_OK"          # make start horae fail
+printf '0\n' > "$VT/PPS_CURR/force_active"; printf '100\n' > "$VT/PPS_CURR/force_val"
+printf '0\n' > "$VT/COOL_DOWN/force_active"; printf '100\n' > "$VT/COOL_DOWN/force_val"
+echo 40000 > "$SYS/class/thermal/thermal_zone1/temp"
+p3=$(start_svc)
+wait_for '[ -f "$STATE_DIR/horae.state" ] && [ "$(cat "$MOCK_HORAE")" = "stopped" ]' 20 && ok || bad "second run did not stop horae"
+echo 46000 > "$SYS/class/thermal/thermal_zone1/temp"   # >= BATT limit 45 -> tripped
+wait_for 'grep -q "已释放强制但 horae 尚未恢复" "$T/run.log"' 20 && ok || bad "release-with-pending-horae log missing"
+wait_for '[ -f "$STATE_DIR/horae.state" ]' 10 && ok || bad "horae state lost while restore failing"
+[ "$(cat "$MOCK_HORAE")" = "stopped" ] && ok || bad "horae should still be stopped while start fails"
+: > "$MOCK_START_OK"           # allow retry to succeed
+wait_for '[ "$(cat "$MOCK_HORAE" 2>/dev/null)" = "running" ] && [ ! -f "$STATE_DIR/horae.state" ]' 30 && ok || bad "horae retry did not recover"
+grep -q 'horae 恢复重试成功' "$T/run.log" && ok || bad "horae retry success log missing"
+kill -TERM "$p3" 2>/dev/null
+wait_for '[ ! -d "$STATE_DIR/runtime.lock" ]' 20 && ok || bad "p3 lock not removed on TERM (timeout)"
+wait "$p3" 2>/dev/null
+echo "service simulation: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

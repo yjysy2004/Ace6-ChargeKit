@@ -63,12 +63,8 @@ if [ -f "$MODDIR/lib/env.sh" ]; then
                 ;;
         esac
     else
-        OLD_KERNEL="$(sed -n 's/^KERNEL=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
-        log "无法读取 dtbo 段数（${PART:-未知}），环境未刷新"
-        if [ -n "$OLD_KERNEL" ] && [ "$OLD_KERNEL" != "$KERNEL_REL" ]; then
-            log "内核已变化（旧 ${OLD_KERNEL} -> 新 ${KERNEL_REL}）但无法刷新环境；跳过模块服务"
-            exit 0
-        fi
+        log "无法读取 dtbo 段数（${PART:-未知}），环境未刷新；跳过模块服务，不继续使用旧 env.conf"
+        exit 0
     fi
 fi
 
