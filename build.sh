@@ -23,3 +23,13 @@ chmod 0755 "$STAGE/bin/obk" "$STAGE/customize.sh" "$STAGE/service.sh" \
 sha256sum "$OUT" > "$OUT.sha256"
 echo "built: $OUT"
 cat "$OUT.sha256"
+# 如果存在 git 工作树，同时生成完整源码包（供回滚/审计）
+if [ -d "$ROOT/.git" ]; then
+    SRC_OUT="$ROOT/dist/Ace6-ChargeKit-${VERSION}-source.zip"
+    rm -f "$SRC_OUT" "$SRC_OUT.sha256"
+    if git -C "$ROOT" archive --format=zip --prefix="Ace6-ChargeKit-${VERSION}-src/" -o "$SRC_OUT" HEAD 2>/dev/null; then
+        sha256sum "$SRC_OUT" > "$SRC_OUT.sha256"
+        echo "source: $SRC_OUT"
+        cat "$SRC_OUT.sha256"
+    fi
+fi

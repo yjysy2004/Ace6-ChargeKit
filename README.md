@@ -47,6 +47,7 @@
   - `THERMAL_RELAX=0`（默认）：**保持原厂温控**，不剥离 `COOL_DOWN`、不停止 horae；**温度兜底仍然生效，阈值取最高可设档 48/53°C**；
   - `THERMAL_RELAX=1`：剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；可停 horae；
   - 温度上限超过 48/53 会被 `service.sh` 自动夹住。
+- `build.sh` 同时生成模块 ZIP 与完整源码 ZIP（`dist/Ace6-ChargeKit-<version>-source.zip`，git 工作树存在时）。
 - 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 70 项：所有权/温度/配置/锁/卸载遗留模拟）、`tests/profiles.sha256`（锁定原有充电规则与 `bin/obk`）、`tests/device-check.sh`（只读采集）和 GitHub Actions CI（静态检查 + 模拟测试 + 构建）。
 
 ## 默认配置
