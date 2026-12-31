@@ -104,6 +104,17 @@ if [ "$OLD_MODULE" != "$MODPATH" ]; then
         fi
     fi
 fi
+# v1.1.24 默认关闭开屏/温控解限；仅当旧配置恰为上一版默认组合时迁移，保留用户其他自定义值
+if [ -f "$MODPATH/unthrottle/config.conf" ] && \
+   grep -qx 'SCREEN_RELAX=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
+   grep -qx 'THERMAL_RELAX=0' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
+   grep -qx 'STOP_HORAE=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null; then
+    if sh "$MODPATH/unthrottle/ui-config.sh" set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0 >/dev/null 2>&1; then
+        ui_print "  已按 v1.1.24 新默认关闭开屏/温控解限（旧默认配置迁移；其他自定义值保留）"
+    else
+        ui_print "  警告：旧默认配置迁移失败，请安装后在 WebUI 关闭开屏/温控解限"
+    fi
+fi
 if ! cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null; then
     ui_print "  警告：unthrottle 配置备份到 /data/obk 失败"
 fi

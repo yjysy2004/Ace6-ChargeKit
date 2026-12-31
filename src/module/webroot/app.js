@@ -125,8 +125,8 @@ const S = {
   dtbo: {},        /* prof list 的整体信息：是否原厂内容、基线来源、是否处于已还原状态 */
   cfg: {},
   def: {},
-  ut: { ENABLE: '1', SCREEN_RELAX: '1', THERMAL_RELAX: '0',
-        STOP_HORAE: '1', BATT_TEMP_LIMIT: '45', USB_TEMP_LIMIT: '50' },
+  ut: { ENABLE: '1', SCREEN_RELAX: '0', THERMAL_RELAX: '0',
+        STOP_HORAE: '0', BATT_TEMP_LIMIT: '45', USB_TEMP_LIMIT: '50' },
   pending: {},     /* 界面上拨动过、还没写入的开关 */
   busy: {},        /* 正在执行的运行时开关，值是目标状态 */
   gen: 0,          /* 每次改动或读取都加一，用来丢弃过期的读取结果 */
@@ -249,7 +249,7 @@ function handshakeOf(s, pr) {
 }
 
 async function portInfo() {
-  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; for f in adapter_power cpa_power protocol_type; do v=$(cat /sys/class/oplus_chg/common/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"");
+  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; T=$(cat /sys/class/power_supply/usb/temp 2>/dev/null); [ -n \"$T\" ] && echo \"usb_temp=$T\"; for f in adapter_power cpa_power protocol_type; do v=$(cat /sys/class/oplus_chg/common/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"; CP=$(dmesg 2>/dev/null | grep -o 'cp_vin=[0-9]*' | tail -1 | sed 's/cp_vin=//'); [ -n \"$CP\" ] && echo \"cp_vin=$CP\"; CM=$(dmesg 2>/dev/null | grep -o 'cp_work_mode=[0-9]*' | tail -1 | sed 's/cp_work_mode=//'); [ -n \"$CM\" ] && echo \"cp_work_mode=$CM\"");
   const o = {};
   String(r.stdout || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
@@ -282,7 +282,22 @@ const INFO = [
   }],
   ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' + (x.est ? '（PPS 估算）' : '') : '--'; }, (s) => !!inputPower(s)],
   ['电池功率', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W' : '--'; }],
+  ['电池电流', (s) => { const i = num(s.current_ma); return i === null ? '--' : i + ' mA'; }],
   ['限流', (s) => { const l = limitInfo(s); if (!l) return '--'; return l.ma + ' mA（' + l.via + (l.by ? ' · ' + (VOTER[l.by] || l.by) : '') + '）'; }, (s) => !!limitInfo(s)],
+  ['限流来源', (s) => { const l = limitInfo(s); if (!l) return '--'; return (l.by ? (VOTER[l.by] || l.by) : 'USB 输入限流'); }, (s) => !!limitInfo(s)],
+  ['电池温度', (s) => { const n = num(s.temp_dc); return (n === null || n <= -1000) ? '--' : (n / 10).toFixed(1) + ' °C'; }],
+  ['尾插温度', (s) => { const n = num(s.usb_temp); if (n === null) return '--'; const c = n > 150 ? n / 10 : n; return c.toFixed(1) + ' °C'; }],
+  ['温控状态', (s) => {
+    if (s.usb_online !== 1) return '未连接';
+    const by = String(s.limit_by || '');
+    if (by && /(COOL|TEMP|BTB|EIS|BATT)/.test(by)) return '温度类限流介入 · ' + (VOTER[by] || by);
+    return '未见温度类限流（来源：' + (by ? (VOTER[by] || by) : 'USB/默认') + '）';
+  }],
+  ['充电泵', (s) => {
+    const v = num(s.cp_vin), m = num(s.cp_work_mode);
+    if (v === null) return 'CP 节点未公开（待核实，不猜测）';
+    return 'CP 输入 ' + (v / 1000).toFixed(2) + ' V · 模式 ' + (m === null ? '?' : m) + '；CP 输出节点未公开（待核实）';
+  }],
   ['充满预计', (s) => (num(s.time_to_full) > 0 ? Math.round(s.time_to_full / 60) + ' 分钟' : '--'), (s) => num(s.time_to_full) > 0],
 ];
 
@@ -470,9 +485,9 @@ function runtimeCmd(id, on) {
 /* unthrottle 的开关不在 obk 的 profile 里，走独立的受限配置脚本 */
 const UT_KEYS = [
   ['ENABLE', '启用运行时解限', '总开关；关闭后不剥离任何策略票并撤销本模块的强制'],
-  ['SCREEN_RELAX', '解除开屏限流', '开启=去掉亮屏/系统策略票（不再剥离 COOL_DOWN）；关闭=恢复原厂开屏限流'],
-  ['THERMAL_RELAX', '温控解限', '关闭=原厂温控，兜底按 48/53°C；开启=按温度上限（默认 45/50，最高 48/53）并剥离温控票'],
-  ['STOP_HORAE', '温控解限时停止 horae 服务', '只在“温控解限”开启时生效；恢复时验证并重试'],
+  ['SCREEN_RELAX', '解除开屏限流', '默认关闭：保留原厂开屏限流；开启=去掉亮屏/系统策略票（不再剥离 COOL_DOWN）'],
+  ['THERMAL_RELAX', '温控解限', '默认关闭：原厂温控，兜底按 48/53°C；开启=按温度上限（默认 45/50，最高 48/53）并剥离温控票'],
+  ['STOP_HORAE', '温控解限时停止 horae 服务', '默认关闭；只在“温控解限”开启时生效；恢复时验证并重试'],
 ];
 
 function renderUnthrottle() {
@@ -848,6 +863,14 @@ function syncChartTabs(s) {
   }
 }
 
+async function loadRuntimeState() {
+  const r = await shell('sh ' + MOD + '/unthrottle/action.sh');
+  const text = ((r.stdout || '') + (r.stderr ? '\n' + r.stderr : '')).trim();
+  const el = $('#runReport');
+  if (el) el.textContent = text || '读取失败';
+  return r;
+}
+
 async function tick() {
   const s = await obkJson('batt status');
   if (s) {
@@ -894,6 +917,7 @@ async function boot() {
     await loadCfg();
     await loadUnthrottle();
     await tick();
+    if ($('#runPanel') && $('#runPanel').open) await loadRuntimeState();
     toast('已刷新');
   };
   $('#apply').onclick   = doApply;
@@ -932,6 +956,8 @@ async function boot() {
   $('#revert').onclick  = doRevert;
   $('#cv-save').onclick = saveCv;
   $('#ut-save').onclick = saveUtTemp;
+  const rp = $('#runPanel');
+  if (rp) rp.addEventListener('toggle', function () { if (rp.open) loadRuntimeState(); });
   $('#cv-reset').onclick = async () => {
     CV.forEach(([k]) => { $('#cv-' + k).value = cvDef(k); });
     toast('已填回默认值，仍需点保存');

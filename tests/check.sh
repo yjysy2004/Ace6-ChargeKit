@@ -23,7 +23,7 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.1\.23-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -q '^version=v1\.1\.24-ace6\.' "$MOD/module.prop" || fail "module version"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -73,9 +73,9 @@ assert "default  off" in section(common, "ddrc")
 assert "default  off" in section(common, "lock_votes")
 
 assert "ENABLE=1" in cfg
-assert "SCREEN_RELAX=1" in cfg
+assert "SCREEN_RELAX=0" in cfg
 assert "THERMAL_RELAX=0" in cfg
-assert "SCREEN_RELAX=1" in cfg
+assert "STOP_HORAE=0" in cfg
 assert "bl=999" not in svc, "temperature guard must not be disabled"
 assert 'max_bl=${MAX_BATT_TEMP_LIMIT:-48}' in svc and 'max_ul=${MAX_USB_TEMP_LIMIT:-53}' in svc
 assert 'bl=$max_bl; ul=$max_ul' in svc, "tr=0 should guard at MAX temps"
@@ -92,12 +92,19 @@ assert 'for v in COOL_DOWN VOOC_CURR' not in un
 assert '7500' in un and 'COOL_DOWN' in un
 assert 'mv -f' in ui and 'trap' in ui
 assert "BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT" in app, "temperature save must be atomic in WebUI"
+assert '电池温度' in app and '尾插温度' in app and '温控状态' in app and '充电泵' in app
+assert 'runReport' in app and 'unthrottle/action.sh' in app
+assert 'usb_temp' in app and 'cp_vin' in app and 'cp_work_mode' in app
+assert "SCREEN_RELAX: '0'" in app and "STOP_HORAE: '0'" in app
+assert 'runPanel' in (mod / 'webroot/index.html').read_text()
 custom = (mod / "customize.sh").read_text()
 topun = (mod / "uninstall.sh").read_text()
 msvc = (mod / "service.sh").read_text()
 assert 'unthrottle-config.conf' in custom and 'OLD_MODULE' in custom and 'unthrottle/state/.' in custom and 'MODPATH/unthrottle/.forced' in custom
+assert '旧默认配置迁移' in custom and 'set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0' in custom
 assert '警告：旧版 voter 状态保留失败' in custom and '警告：unthrottle 配置备份到 /data/obk 失败' in custom
 assert 'unthrottle-config.conf' in topun and 'rm -f /data/obk/service.log' in topun
+assert 'DTBO-UNINSTALL-REMINDER' in topun and '卸载模块不会自动还原' in topun
 assert 'ENV=mismatch' in msvc and '跳过本模块全部充电/dtbo 干预' in msvc
 assert '无法读取 dtbo 段数' in msvc and '跳过模块服务，不继续使用旧 env.conf' in msvc
 assert '内核已变化' not in msvc
@@ -150,9 +157,9 @@ UT="$TMP/ut"
 mkdir -p "$UT"
 cp "$MOD/unthrottle/ui-config.sh" "$MOD/unthrottle/config.conf" "$UT/"
 sh "$UT/ui-config.sh" get > "$TMP/ut.out" || fail "ui-config get"
-grep -qx 'SCREEN_RELAX=1' "$TMP/ut.out" || fail "ui-config get"
-sh "$UT/ui-config.sh" set SCREEN_RELAX 0 >/dev/null || fail "ui-config set toggle"
-grep -qx 'SCREEN_RELAX=0' "$UT/config.conf" || fail "ui-config persisted toggle"
+grep -qx 'SCREEN_RELAX=0' "$TMP/ut.out" || fail "ui-config get"
+sh "$UT/ui-config.sh" set SCREEN_RELAX 1 >/dev/null || fail "ui-config set toggle"
+grep -qx 'SCREEN_RELAX=1' "$UT/config.conf" || fail "ui-config persisted toggle"
 sh "$UT/ui-config.sh" set BATT_TEMP_LIMIT 49 >/dev/null 2>&1 && fail "ui-config range upper"
 sh "$UT/ui-config.sh" set BATT_TEMP_LIMIT 47 >/dev/null || fail "ui-config temp"
 grep -qx 'BATT_TEMP_LIMIT=47' "$UT/config.conf" || fail "ui-config persisted temp"

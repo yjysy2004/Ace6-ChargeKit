@@ -63,6 +63,12 @@
         <dl class="kv" id="battinfo"></dl>
         <p class="hint">输入：只有 PD/QC/PPS 读 USB 输入；UFCS/VOOC/SVOOC 直充不读，请看电池功率。电池功率 = 2S 双电芯电压 × 串联电流；未充电时隐藏输入，默认电池功率曲线。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议。限流：有快充会话时用 OPLUS 快充限流，否则用 USB 输入限流。</p>
       </div>
+
+      <details class="card" id="runPanel">
+        <summary>运行状态 · 温控 / Voter / 异常与恢复日志</summary>
+        <p class="hint">展开时执行 unthrottle/action.sh 读取一次（只读）；显示当前温度、限流、本模块拥有的 voter 与最近日志。</p>
+        <pre id="runReport" style="white-space:pre-wrap;overflow-wrap:anywhere">--</pre>
+      </details>
     </section>
 
     <!-- ------------------------------------------------ 功能 -->

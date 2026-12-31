@@ -16,7 +16,7 @@ mkdir -p "$SVC/unthrottle" "$VT" "$SYS/class/power_supply/usb" "$SYS/class/power
 cp "$ROOT/src/module/unthrottle/service.sh" "$SVC/unthrottle/service.sh"
 cp "$ROOT/src/module/unthrottle/common.sh" "$SVC/unthrottle/common.sh"
 cp "$ROOT/src/module/unthrottle/config.conf" "$SVC/unthrottle/config.conf"
-sed -i 's/^THERMAL_RELAX=.*/THERMAL_RELAX=1/' "$SVC/unthrottle/config.conf"
+sed -i 's/^THERMAL_RELAX=.*/THERMAL_RELAX=1/; s/^SCREEN_RELAX=.*/SCREEN_RELAX=1/; s/^STOP_HORAE=.*/STOP_HORAE=1/' "$SVC/unthrottle/config.conf"
 
 cat > "$T/bin/getprop" <<'ST'
 #!/bin/sh

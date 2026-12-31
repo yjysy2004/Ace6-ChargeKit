@@ -1,3 +1,9 @@
+# Ace6 充电模块 v1.1.24-ace6.35（安全优化与协议审计）
+
+- 默认 SCREEN_RELAX/THERMAL_RELAX/STOP_HORAE=0；旧默认配置升级一次性迁移；不改任何 UFCS/PPS/PD/QC/CP 电流参数。
+- WebUI 增加电池/尾插温度、限流来源、温控状态、CP 输入（输出节点未公开则标待核实）与运行状态/异常日志面板；DTBO 卸载提示。
+- Host 测试 + CI；真机协议/DTBO/持续功率/温度测试待做。
+
 # Ace6 充电模块 v1.1.23-ace6.34（审计修复版）
 
 - 修 M1 状态写入失败回滚、M2 环境刷新失败跳过、M3 horae 恢复重试、L1 传感器异常日志去重、L2 冲突日志去重、L3 customize 保留失败提示、L4 service 级测试与 device-check getprop 兜底。
