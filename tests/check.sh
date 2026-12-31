@@ -97,7 +97,7 @@ assert 'mv -f' in ui and 'trap' in ui
 assert "BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT" in app, "temperature save must be atomic in WebUI"
 assert '电池温度' in app and '尾插温度' in app and '温控状态' in app and '充电泵' in app
 assert 'PPS 状态' in app and 'PPS 请求' in app and 'APDO / 选择' in app and 'ppsDiag' in app
-assert '电池功率（2S 估算）' in app and '电池电压（原始读数，未×2）' in app
+assert '电池功率（2S 估算）' in app and '电池组电压（2S，原始读数×2）' in app
 assert 'dtbo-guard.sh pre-revert' in app and 'dtbo-guard.sh post-revert' in app and '还原校验失败' in app
 assert 'ppschg_ing' in app and 'pps_log' in app
 assert 'runReport' in app and 'unthrottle/action.sh' in app
