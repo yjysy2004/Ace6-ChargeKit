@@ -89,6 +89,13 @@ assert 'for v in COOL_DOWN VOOC_CURR' not in un
 assert '7500' in un and 'COOL_DOWN' in un
 assert 'mv -f' in ui and 'trap' in ui
 assert "BATT_TEMP_LIMIT ' + String(+b) + ' USB_TEMP_LIMIT" in app, "temperature save must be atomic in WebUI"
+custom = (mod / "customize.sh").read_text()
+topun = (mod / "uninstall.sh").read_text()
+msvc = (mod / "service.sh").read_text()
+assert 'unthrottle-config.conf' in custom and 'OLD_MODULE' in custom and 'unthrottle/state/.' in custom and 'MODPATH/unthrottle/.forced' in custom
+assert 'unthrottle-config.conf' in topun and 'rm -f /data/obk/service.log' in topun
+assert 'ENV=mismatch' in msvc and '跳过本模块全部充电/dtbo 干预' in msvc
+assert '内核已变化' in msvc and '无法刷新环境' in msvc
 assert "BATT_TEMP_LIMIT=45" in cfg
 assert "USB_TEMP_LIMIT=50" in cfg
 assert "MAX_BATT_TEMP_LIMIT=48" in cfg

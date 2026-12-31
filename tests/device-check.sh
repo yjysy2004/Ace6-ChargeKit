@@ -30,6 +30,18 @@ for v in WIRED_ICL COOL_DOWN PPS_CURR UFCS_CURR VOOC_CURR WIRED_FCC; do
     fi
 done
 
+echo "== unthrottle state (read-only) =="
+for p in "$MOD/unthrottle/.forced" "$MOD/unthrottle/state/voters.conf" "$MOD/unthrottle/state/owner.conf" "$MOD/unthrottle/state/horae.state" "$MOD/unthrottle/state/runtime.lock/pid" "$MOD/unthrottle/state/config.valid"; do
+    if [ -r "$p" ]; then echo "--- $p"; sed -n '1,20p' "$p"; else echo "missing $p"; fi
+done
+for z in /sys/class/thermal/thermal_zone*; do
+    [ -r "$z/type" ] || continue
+    t=$(cat "$z/type" 2>/dev/null)
+    case "$t" in battery|usb_therm|shell*|btb*|cpu-1-0-1|cpu-1-1-1)
+        printf '%-24s %s\n' "$t" "$(cat "$z/temp" 2>/dev/null)" ;;
+    esac
+done
+
 echo "== power_supply =="
 for p in \
     /sys/class/power_supply/usb/online \

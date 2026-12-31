@@ -36,12 +36,18 @@ set)
         echo "usage: $0 set <key> <value> [<key2> <value2> ...]" >&2
         exit 2
     fi
+    case "$CONF" in
+        */*) cdir=${CONF%/*}; [ -d "$cdir" ] || { echo "config directory missing: $cdir" >&2; exit 1; } ;;
+    esac
     tmp="$CONF.tmp.$$"
     out="$CONF.out.$$"
-    trap 'rm -f "$tmp" "$out" 2>/dev/null' EXIT HUP INT TERM
+    trap 'rc=$?; trap - EXIT; rm -f "$tmp" "$out" 2>/dev/null; exit $rc' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     if [ -f "$CONF" ]; then cp -f "$CONF" "$tmp" 2>/dev/null || { echo "cannot copy config" >&2; exit 1; }
-    else : > "$tmp" || { echo "cannot create temp config" >&2; exit 1; }; fi
-    : > "$out" || exit 1
+    else cp -f /dev/null "$tmp" 2>/dev/null || { echo "cannot create temp config" >&2; exit 1; }; fi
+    cp -f /dev/null "$out" 2>/dev/null || { echo "cannot create output temp" >&2; exit 1; }
     while [ $# -ge 2 ]; do
         k=$1; v=$2; shift 2
         validate_pair "$k" "$v" || exit 2

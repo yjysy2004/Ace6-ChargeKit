@@ -47,7 +47,7 @@ release_all() {
 }
 
 trap 'release_all "进程退出"; release_lock; exit 0' TERM INT HUP
-trap 'release_lock' EXIT
+trap 'rc=$?; trap - EXIT; release_lock; exit $rc' EXIT
 
 # 启动时：旧版 .forced 只归档（无法证明归属）；本模块同 boot 遗留所有权按当前值安全释放；旧 boot 只丢记录
 migrate_legacy

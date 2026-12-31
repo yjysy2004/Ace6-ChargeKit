@@ -206,5 +206,32 @@ ST
 assert_eq "$(elect PPS_CURR 'HIDL_VOTER LED_ON_VOTER')" "Min 1 2 5000" "elect lift"
 assert_eq "$(elect PPS_CURR '')" "Min 0 3 4500" "elect all"
 
+
+# ---- uninstall: own voter release + guarded legacy v1.0 only ----
+U="$T/umod"; UVT="$T/uvt"; UST="$T/ustate"
+mkdir -p "$U/unthrottle" "$UVT/OWN_CURR" "$UVT/COOL_DOWN" "$UVT/VOOC_CURR" "$UST"
+cp "$ROOT/src/module/unthrottle/common.sh" "$U/unthrottle/common.sh"
+cp "$ROOT/src/module/unthrottle/uninstall.sh" "$U/unthrottle/uninstall.sh"
+printf '1\n' > "$UVT/OWN_CURR/force_active"; printf '500\n' > "$UVT/OWN_CURR/force_val"
+printf '1\n' > "$UVT/COOL_DOWN/force_active"; printf '123\n' > "$UVT/COOL_DOWN/force_val"
+printf '1\n' > "$UVT/VOOC_CURR/force_active"; printf '7500\n' > "$UVT/VOOC_CURR/force_val"
+printf 'OWN_CURR|%s|testboot1|0|10|500|1\n' "$OWNER_ID" > "$UST/voters.conf"
+printf 'COOL_DOWN\nVOOC_CURR\n' > "$U/unthrottle/.forced"
+ACE6_VT="$UVT" ACE6_STATE_DIR="$UST" ACE6_LOG="$T/ulog" ACE6_BOOT_ID=testboot1 sh "$U/unthrottle/uninstall.sh" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "uninstall rc"
+assert_eq "$(cat "$UVT/OWN_CURR/force_active" 2>/dev/null)" 0 "uninstall releases own active"
+assert_eq "$(cat "$UVT/OWN_CURR/force_val" 2>/dev/null)" 10 "uninstall restores own orig val"
+grep -q '^OWN_CURR|' "$UST/voters.conf" 2>/dev/null && bad "uninstall should drop own record" || ok
+assert_eq "$(cat "$UVT/COOL_DOWN/force_active" 2>/dev/null)" 1 "uninstall does not blindly clear COOL_DOWN"
+assert_eq "$(cat "$UVT/COOL_DOWN/force_val" 2>/dev/null)" 123 "uninstall leaves COOL_DOWN val"
+assert_eq "$(cat "$UVT/VOOC_CURR/force_active" 2>/dev/null)" 0 "uninstall clears known v1.0 VOOC active"
+assert_eq "$(cat "$UVT/VOOC_CURR/force_val" 2>/dev/null)" 7500 "uninstall keeps VOOC force_val"
+grep -q '可确认的 v1.0 遗留' "$T/ulog" && ok || bad "uninstall legacy log missing"
+
+# ---- ui-config write failure ----
+ACE6_CONF="$T/no-such-dir/config.conf" sh "$UD/ui-config.sh" set BATT_TEMP_LIMIT 46 >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 1 "ui-config unwritable target rc"
+[ ! -e "$T/no-such-dir/config.conf" ] && ok || bad "unwritable target should not be created"
+
 echo "unthrottle host simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

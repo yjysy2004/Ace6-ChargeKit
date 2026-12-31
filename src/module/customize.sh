@@ -77,6 +77,29 @@ printf 'ENV=%s\nKERNEL=%s\nKERNEL_ENV=%s\nDTBO_ENV=%s\nDTBO_ENTRIES=%s\nMODEL=%s
 
 O="$OBK --profiles $PROF --root $DATA --device $RULE"
 
+# ------------------------------------------------- 升级保留运行时数据 ----
+# 只复制旧模块的 unthrottle 配置/所有权状态/旧 .forced，不改 dtbo；用户配置另存 /data/obk 备份。
+OLD_MODULE=/data/adb/modules/ace6_charge_kit
+RUNTIME_BACKUP="$DATA/unthrottle-config.conf"
+if [ "$OLD_MODULE" != "$MODPATH" ]; then
+    if [ -f "$OLD_MODULE/unthrottle/config.conf" ]; then
+        cp -f "$OLD_MODULE/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已保留旧版 unthrottle 配置"
+    elif [ -f "$RUNTIME_BACKUP" ]; then
+        cp -f "$RUNTIME_BACKUP" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已从 /data/obk 备份恢复 unthrottle 配置"
+    fi
+    if [ -d "$OLD_MODULE/unthrottle/state" ]; then
+        mkdir -p "$MODPATH/unthrottle/state" 2>/dev/null
+        cp -a "$OLD_MODULE/unthrottle/state/." "$MODPATH/unthrottle/state/" 2>/dev/null || true
+        rm -rf "$MODPATH/unthrottle/state/runtime.lock" 2>/dev/null
+        ui_print "  已保留旧版 voter 所有权状态（启动时校验）"
+    fi
+    if [ -f "$OLD_MODULE/unthrottle/.forced" ]; then
+        cp -f "$OLD_MODULE/unthrottle/.forced" "$MODPATH/unthrottle/.forced" 2>/dev/null || true
+        ui_print "  已保留旧版 .forced（仅归档，不清系统 force）"
+    fi
+fi
+cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null || true
+
 ui_nl
 ui_print "  Ace6 充电模块"
 ui_print "  https://github.com/yjysy2004/Ace6-ChargeKit"

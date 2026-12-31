@@ -14,7 +14,7 @@
 - 作者：`yjysy2004`
 - 版本：`v1.1.22-ace6.33`（第一阶段可靠性修复：voter 所有权记录与冲突拒绝、温度异常保护、锁与遗留状态归档、配置白名单/原子保存、卸载不再无条件清系统 voter；保留全部充电参数与协议策略）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.1.22-ace6.33**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试与 CI 通过；真机充电/超温/DTBO 行为待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.1.22-ace6.33**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 70 项与 CI 通过；真机充电/超温/DTBO 行为待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -47,7 +47,7 @@
   - `THERMAL_RELAX=0`（默认）：**保持原厂温控**，不剥离 `COOL_DOWN`、不停止 horae；**温度兜底仍然生效，阈值取最高可设档 48/53°C**；
   - `THERMAL_RELAX=1`：剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；可停 horae；
   - 温度上限超过 48/53 会被 `service.sh` 自动夹住。
-- 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 所有权/温度/配置/锁模拟测试）、`tests/device-check.sh` 和 GitHub Actions CI（静态检查 + 模拟测试 + 构建）。
+- 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 70 项：所有权/温度/配置/锁/卸载遗留模拟）、`tests/profiles.sha256`（锁定原有充电规则与 `bin/obk`）、`tests/device-check.sh`（只读采集）和 GitHub Actions CI（静态检查 + 模拟测试 + 构建）。
 
 ## 默认配置
 
@@ -115,7 +115,8 @@ USB_TEMP_LIMIT=50
 
 - `THERMAL_RELAX=1` 时，温度上限最高只能到 `MAX_BATT_TEMP_LIMIT=48` / `MAX_USB_TEMP_LIMIT=53`；`THERMAL_RELAX=0` 时兜底固定用这两个最高档。
 - 温度兜底在任何开关状态下都会生效；触发时撤销本模块全部强制并恢复 horae，降到「上限 - 回差」以下才重新接管。
-- 配置修改后约 1 秒轮询生效，无需重启。
+- 配置修改后约 1 秒轮询生效，无需重启；非法配置会被拒绝并保留上一有效值。
+- 覆盖升级会保留旧 `unthrottle/config.conf`、`state/`、`.forced`，并备份用户配置到 `/data/obk/unthrottle-config.conf`；旧 `.forced` 只归档不清系统 force。
 - 拔线、禁用模块、卸载只撤销本模块 `state/voters.conf` 里确认拥有的投票；系统自己强制或已被外部改值的 voter 不会被清零。
 - 旧版 `.forced` 升级时归档到 `state/archive/`，不自动清系统 force 值。
 - 修改温度或功率上限会显著增加发热与电池负荷，风险自担。

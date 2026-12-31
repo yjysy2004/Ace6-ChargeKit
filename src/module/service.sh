@@ -57,7 +57,18 @@ if [ -f "$MODDIR/lib/env.sh" ]; then
                 log "环境刷新: ${NEW_ENV} 内核=${KERNEL_REL} dtbo=${ENTRIES} 段 规则=${RULE}"
                 [ "$NEW_ENV" = "mismatch" ] && log "警告: 当前内核与 dtbo 不匹配；未修改 dtbo，请核对 boot 与 dtbo 版本"
                 ;;
+            *)
+                log "无法识别当前内核/dtbo 环境（NEW_ENV=${NEW_ENV:-空}）；跳过模块服务，避免用过期环境检测继续操作"
+                exit 0
+                ;;
         esac
+    else
+        OLD_KERNEL="$(sed -n 's/^KERNEL=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+        log "无法读取 dtbo 段数（${PART:-未知}），环境未刷新"
+        if [ -n "$OLD_KERNEL" ] && [ "$OLD_KERNEL" != "$KERNEL_REL" ]; then
+            log "内核已变化（旧 ${OLD_KERNEL} -> 新 ${KERNEL_REL}）但无法刷新环境；跳过模块服务"
+            exit 0
+        fi
     fi
 fi
 
@@ -68,7 +79,18 @@ if [ -n "$RULE" ] && [ "$RULE" != "PLQ110" ]; then
 fi
 [ -n "$RULE" ] && O="$O --device $RULE"
 ENV="$(sed -n 's/^ENV=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
-log "环境: ${ENV:-未知} 规则: ${RULE:-自动}"
+case "${ENV:-}" in
+    stock|r2|uwu) ;;
+    mismatch)
+        log "内核与 dtbo 不匹配（ENV=mismatch）；跳过本模块全部充电/dtbo 干预，请先恢复匹配的 boot/dtbo"
+        exit 0
+        ;;
+    *)
+        log "环境未识别（ENV=${ENV:-空}）；跳过本模块服务，避免使用过期环境检测"
+        exit 0
+        ;;
+esac
+log "环境: ${ENV} 规则: ${RULE:-自动}"
 
 get()   { $O cfg get "$1" 2>/dev/null; }
 on()    { [ "$(get "$1")" = "1" ]; }
