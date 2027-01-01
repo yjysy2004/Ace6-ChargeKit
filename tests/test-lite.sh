@@ -36,6 +36,8 @@ if grep -qE 'match_env|NEW_ENV|mismatch\)' "$ROOT/src/lite/customize.sh" "$ROOT/
 if grep -qE 'cvchg-present|KERNEL_ENGINE.*cvchg|内核引擎=cvchg' "$ROOT/src/lite/customize.sh" "$ROOT/src/lite/service.sh" "$ROOT/src/lite/unthrottle/service.sh"; then echo "FAIL lite still has cvchg engine branch"; fail=$((fail+1)); fi
 if ! grep -q 'jailbreak_mode' "$ROOT/src/lite/lib/env.sh"; then echo "FAIL lite lost jailbreak detection"; fail=$((fail+1)); fi
 if ! grep -q 'ENV="lite"' "$ROOT/src/lite/customize.sh"; then echo "FAIL lite installer ENV"; fail=$((fail+1)); fi
-if grep -q 'v1.4.3-lite-ace6.48' "$ROOT/src/lite/module.prop" && grep -q '^id=ace6_charge_kit$' "$ROOT/src/lite/module.prop"; then :; else echo "FAIL lite module.prop"; fail=$((fail+1)); fi
+if ! grep -q 'abort_clean "Lite 安装取消' "$ROOT/src/lite/customize.sh"; then echo "FAIL lite install must abort on gate"; fail=$((fail+1)); fi
+if grep -qE '假回锁|内核引擎|cvchg|DTBO_WRITE_ALLOWED=' "$ROOT/src/lite/webroot/app.js"; then echo "FAIL lite UI still exposes full-engine wording"; fail=$((fail+1)); fi
+if grep -q 'v1.4.3-lite.1-ace6.48' "$ROOT/src/lite/module.prop" && grep -q '^id=ace6_charge_kit$' "$ROOT/src/lite/module.prop"; then :; else echo "FAIL lite module.prop"; fail=$((fail+1)); fi
 if [ "$fail" -ne 0 ]; then echo "lite tests: $fail failed"; exit 1; fi
 echo "lite tests: $n passed, 0 failed"

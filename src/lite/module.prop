@@ -1,6 +1,6 @@
 id=ace6_charge_kit
 name=Ace6 充电模块 Lite
-version=v1.4.3-lite-ace6.48
-versionCode=51
+version=v1.4.3-lite.1-ace6.48
+versionCode=52
 author=yjysy2004
-description=Ace6 充电模块 Lite：仅 dtbo（不绑定内核版本/环境，无需刷本项目内核）；要求 BL 已解锁 + root；保留越狱临时 root 检测；不包含内核引擎/cvchg 支持；PD/QC 27W + UFCS 120W + PPS 10.95A；voter 所有权、温度异常保护、原子配置；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle
+description=Ace6 充电模块 Lite：仅 dtbo（不绑定内核版本/环境，无需刷本项目内核）；要求 BL 已解锁 + root；安装时即拒绝 BL 未解锁/越狱临时 root；保留越狱检测；不含内核引擎/cvchg 支持；PD/QC 27W + UFCS 120W + PPS 10.95A；voter 所有权、温度异常保护、原子配置；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle

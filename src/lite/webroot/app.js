@@ -593,15 +593,14 @@ function drawChart() {
    读取失败、输出为空或拿不到合法的 ENGINE 时一律按不可写处理。 */
 const ENGINE_KEYS = [
   'ENGINE', 'ENGINE_REASON', 'BL_STATE', 'VB_STATE', 'FLASH_LOCKED',
-  'JAILBREAK', 'CVCHG_STATE', 'KERNEL_ENGINE', 'DTBO_WRITE_ALLOWED',
+  'JAILBREAK', 'DTBO_WRITE_ALLOWED',
   'PROPS_SPOOFED', 'BL_SOURCE',
 ];
 const ENGINE_REASON_ZH = {
   'bl-unlocked': 'BL 已解锁',
   'jailbreak': '越狱/临时 root',
-  'bl-locked': 'BL 锁定/假回锁',
+  'bl-locked': 'BL 未解锁',
   'bl-unknown': 'BL 状态未知',
-  'cvchg-present': '检测到 cvchg 内核引擎',
 };
 const BL_ZH = { unlocked: '已解锁', locked: '已锁定', unknown: '未知' };
 const VB_ZH = { green: '绿色', orange: '橙色', yellow: '黄色', red: '红色', unknown: '未知' };
@@ -653,11 +652,7 @@ function engineAllowsWrite() {
   return !!(e && e.ok && e.ENGINE === 'dtbo' && e.DTBO_WRITE_ALLOWED === '1');
 }
 
-function engineCvchgMissing() {
-  const e = S.engine;
-  if (!e || !e.ok) return false;
-  return e.CVCHG_STATE === 'missing' || e.KERNEL_ENGINE === 'missing';
-}
+
 
 function engineReasonText(e) {
   const r = String((e && e.ENGINE_REASON) || '');
@@ -665,12 +660,7 @@ function engineReasonText(e) {
   return ENGINE_REASON_ZH[r] || r;
 }
 
-function cvchgText(e) {
-  if (e && CVCHG_ZH[e.CVCHG_STATE]) return CVCHG_ZH[e.CVCHG_STATE];
-  if (e && e.KERNEL_ENGINE === 'missing') return '未安装';
-  if (e && e.KERNEL_ENGINE === 'cvchg') return '已安装';
-  return '状态未知';
-}
+
 
 function engineEnvText(e) {
   const parts = [];
@@ -694,58 +684,49 @@ function engineBriefEnv(e) {
 
 function engineStatusText() {
   const e = S.engine;
-  if (!e) return '引擎状态检测中…';
-  if (!e.ok) return '引擎状态读取失败 · 已禁用写入';
+  if (!e) return 'Lite 门禁检测中…';
+  if (!e.ok) return 'Lite 门禁读取失败 · 已禁用写入';
   const brief = engineBriefEnv(e);
   const tail = brief ? ' · ' + brief : '';
-  if (e.ENGINE === 'kernel') {
-    return (engineCvchgMissing()
-      ? '内核引擎 · 未检测到 cvchg · 已禁用写入'
-      : '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo') + tail;
-  }
   return 'DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写') + tail;
 }
 
+
+
 function engineShortBlock() {
   const e = S.engine;
-  if (!e) return '正在检测引擎状态';
-  if (!e.ok) return '引擎状态读取失败';
-  if (e.ENGINE === 'kernel') return '内核引擎模式，不写 dtbo';
-  return '当前不允许写入 dtbo';
+  if (!e) return '正在检测 Lite 门禁';
+  if (!e.ok) return 'Lite 门禁读取失败';
+  return '当前不允许写入 dtbo（Lite 门禁）';
 }
+
+
 
 function engineGateMsg() {
   const e = S.engine;
-  if (!e) return '正在检测引擎状态，暂时禁用写入。';
-  if (!e.ok) return '引擎状态读取失败：已禁用' + ENGINE_LOCKED_ACTIONS + '，请重新检测。';
-  if (e.ENGINE === 'kernel') {
-    return engineCvchgMissing()
-      ? '内核引擎接管：未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。'
-      : '内核引擎接管：充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
-  }
-  if (e.DTBO_WRITE_ALLOWED !== '1') return '当前不允许写入 dtbo：已禁用' + ENGINE_LOCKED_ACTIONS + '。';
+  if (!e) return '正在检测 Lite 门禁，暂时禁用写入。';
+  if (!e.ok) return 'Lite 门禁读取失败：已禁用' + ENGINE_LOCKED_ACTIONS + '，请重新检测。';
+  if (e.DTBO_WRITE_ALLOWED !== '1') return 'Lite 门禁：当前不允许写入 dtbo（' + engineReasonText(e) + '）；已禁用' + ENGINE_LOCKED_ACTIONS + '。';
   return '';
 }
+
+
 
 function engineRefusalText(kind) {
   const e = S.engine;
   const revert = kind === 'revert';
-  const tail = revert
-    ? '内核引擎模式下不写 dtbo（包括还原）；如需还原，请按文档/快速启动方式处理。'
-    : '内核引擎模式下不写 dtbo（包括「应用并重启」与「还原为原厂」）。';
   if (!e || !e.ok) {
-    return '引擎状态读取失败，无法确认当前引擎；已拒绝写入，请先重新检测。' +
+    return 'Lite 门禁读取失败，无法确认写入条件；已拒绝写入，请先重新检测。' +
       (revert ? '本次未执行还原。' : '');
   }
-  if (e.ENGINE === 'kernel') {
-    return (engineCvchgMissing()
-      ? '当前为内核引擎，且未检测到 cvchg。ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
-      : '当前为内核引擎，充电控制由 cvchg 接管；ChargeKit 不写 dtbo、不启动 unthrottle。') + tail;
+  if (e.DTBO_WRITE_ALLOWED !== '1') {
+    return 'Lite 门禁：当前不允许写入 dtbo（' + engineReasonText(e) + '）。' +
+      (revert ? '本次未执行还原。' : '');
   }
-  return '当前不允许写入 dtbo（DTBO_WRITE_ALLOWED=' +
-    (e.DTBO_WRITE_ALLOWED === undefined ? '未提供' : e.DTBO_WRITE_ALLOWED) + '）。' +
-    (revert ? '本次未执行还原。' : '');
+  return '';
 }
+
+
 
 function showEngineBanner(cls, head, lines) {
   const b = $('#engine-banner');
@@ -766,43 +747,32 @@ function renderEngine() {
   if (!line || !text || !b) return;
   const e = S.engine;
   line.classList.toggle('is-ok', engineAllowsWrite());
-  line.classList.toggle('is-blocked', !!(e && e.ok && e.ENGINE === 'dtbo' && !engineAllowsWrite()));
-  line.classList.toggle('is-kernel', !!(e && e.ok && e.ENGINE === 'kernel'));
+  line.classList.toggle('is-blocked', !!(e && e.ok && !engineAllowsWrite()));
   line.classList.toggle('is-fail', !!(e && !e.ok));
   text.textContent = engineStatusText();
 
   if (!e) { b.hidden = true; return; }
   if (!e.ok) {
-    showEngineBanner('bad', '引擎状态读取失败', [
-      '无法确认当前由 DTBO 还是内核引擎接管；已禁用' + ENGINE_LOCKED_ACTIONS + '，不把命令失败当成可写。',
+    showEngineBanner('bad', 'Lite 门禁读取失败', [
+      '无法确认 Lite 的 BL / 越狱状态；已禁用' + ENGINE_LOCKED_ACTIONS + '。',
       '请点「重新检测」或刷新页面重试。',
     ]);
     return;
   }
-  if (e.ENGINE === 'kernel') {
-    const missing = engineCvchgMissing();
-    const cur = e.KERNEL_ENGINE === 'cvchg' ? '当前使用内核引擎（cvchg）' : '当前使用内核引擎';
+  if (!engineAllowsWrite()) {
     const env = engineEnvText(e);
-    showEngineBanner(missing ? 'bad' : 'warn', '内核引擎接管中', [
-      '原因：' + engineReasonText(e) + '。' + cur + '；cvchg 状态：' + cvchgText(e) + '。',
-      missing ? '未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
-              : '充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle。',
-      '已禁用' + ENGINE_LOCKED_ACTIONS + '。' + (env ? '（' + env + '）' : ''),
-    ]);
-    return;
-  }
-  if (e.DTBO_WRITE_ALLOWED !== '1') {
-    const env = engineEnvText(e);
-    showEngineBanner('bad', 'DTBO 引擎 · 当前不允许写入 dtbo', [
-      'DTBO_WRITE_ALLOWED=' + (e.DTBO_WRITE_ALLOWED === undefined ? '未提供' : e.DTBO_WRITE_ALLOWED) +
-      '（原因：' + engineReasonText(e) + '）。',
-      '已禁用' + ENGINE_LOCKED_ACTIONS + '。Lite 仅支持已解锁 BL + 永久 root；越狱/临时 root、BL 未解锁或状态未知时禁止写 dtbo。',
+    showEngineBanner('bad', 'Lite 门禁 · 当前不允许写入 dtbo', [
+      '原因：' + engineReasonText(e) + '。',
+      'Lite 仅支持已解锁 BL + 永久 root；越狱/临时 root、BL 未解锁或状态未知时禁止写 dtbo。',
+      '已禁用' + ENGINE_LOCKED_ACTIONS + '。',
       env ? '环境：' + env : '',
     ]);
     return;
   }
   b.hidden = true;
 }
+
+
 
 /* 门禁视觉：灰掉开关、行标「门禁禁用」、功能页顶部常显原因。
    只靠 opacity 的绿色开关很容易被看成“可点”，所以再加文字和整行样式。 */
@@ -832,10 +802,9 @@ function syncFeaturesGateNote() {
   if (engineAllowsWrite() || !S.engine) { n.hidden = true; n.textContent = ''; return; }
   const e = S.engine;
   let why;
-  if (!e.ok) why = '引擎状态读取失败';
-  else if (e.ENGINE === 'kernel') why = '内核引擎接管' + (engineCvchgMissing() ? '（cvchg 未安装）' : '（cvchg 已接管）');
-  else why = '当前不允许写 dtbo（' + engineReasonText(e) + '）';
-  n.textContent = '引擎门禁：' + why + '。本页开关、应用、温度与恒压保存已禁用；点不动是门禁生效，不是页面卡死。完整原因见顶部引擎状态，可点「重新检测」。';
+  if (!e.ok) why = 'Lite 门禁读取失败';
+  else why = 'BL 未解锁/状态未知或越狱临时 root（' + engineReasonText(e) + '）';
+  n.textContent = 'Lite 门禁：' + why + '。本页开关、应用、温度与恒压保存已禁用；点不动是门禁生效，不是页面卡死。完整原因见顶部，可点「重新检测」。';
   n.hidden = false;
 }
 
@@ -1102,7 +1071,7 @@ async function onToggleUnthrottle(key, sw) {
     if (!ok) return;
     confirmed = true;
   }
-  /* 确认框停留期间 BL / cvchg 可能已变化 */
+  /* 确认框停留期间 BL / 越狱状态可能已变化 */
   if (confirmed && await engineDenyWrite('运行时解限')) return;
   sw.disabled = true;
   sw.dataset.busy = '1';
@@ -1150,7 +1119,7 @@ async function onToggle(sec, sw) {
     if (!ok) return;
     confirmed = true;
   }
-  /* 确认框停留期间 BL / cvchg 可能已变化 */
+  /* 确认框停留期间 BL / 越狱状态可能已变化 */
   if (confirmed && await engineDenyWrite('功能切换')) return;
 
   if (!sec.runtime) {
@@ -1251,7 +1220,7 @@ function dtboBanner() {
 async function doApply() {
   const todo = S.sections.filter(needWrite);
   if (!todo.length) return;
-  /* 状态可能已过期（BL / cvchg 变化），写入前强制重读，不允许绕过按钮禁用 */
+  /* 状态可能已过期（BL / 越狱状态变化），写入前强制重读，不允许绕过按钮禁用 */
   await loadEngine(true);
   if (!engineAllowsWrite()) {
     await refuseEngineAction('无法写入 dtbo', 'apply');
@@ -1521,7 +1490,7 @@ async function loadAbout(force) {
 }
 
 async function doRevert() {
-  /* 还原同样写 dtbo：内核引擎/不可写/读取失败一律拒绝，不留旁路 */
+  /* 还原同样写 dtbo：Lite 门禁不可写/读取失败一律拒绝，不留旁路 */
   await loadEngine(true);
   if (!engineAllowsWrite()) {
     await refuseEngineAction('无法还原 dtbo', 'revert');
@@ -1531,7 +1500,7 @@ async function doRevert() {
     '将把整个 dtbo 还原为原厂内容，包括必需的 LCF 改动，并停掉温度伪装、恒压守护、' +
     '充电限流解除等运行时改动。还原前会校验备份 SHA256；完成后需要重启。');
   if (!ok) return;
-  /* 确认框停留期间 BL / cvchg 可能已变化，pre-revert 前再读一次 */
+  /* 确认框停留期间 BL / 越狱状态可能已变化，pre-revert 前再读一次 */
   await loadEngine(true);
   if (!engineAllowsWrite()) {
     await refuseEngineAction('无法还原 dtbo', 'revert');
@@ -1779,11 +1748,7 @@ async function boot() {
     try {
       const e = await loadEngine(true);
       if (!e || !e.ok) { toast('引擎状态读取失败'); return; }
-      if (e.ENGINE === 'kernel') {
-        toast('内核引擎' + (engineCvchgMissing() ? ' · 未检测到 cvchg' : ' · cvchg ' + cvchgText(e)));
-      } else {
-        toast('DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写'));
-      }
+      toast('Lite 门禁 · ' + (engineAllowsWrite() ? '可写' : '不可写（' + engineReasonText(e) + '）'));
     } catch (err) {
       toast('引擎状态读取失败');
     }

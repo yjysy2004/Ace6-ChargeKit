@@ -158,30 +158,23 @@ engine_select
 engine_env > "$DATA/engine.env" 2>/dev/null || true
 
 if [ "$ENGINE" != "dtbo" ] || [ "$DTBO_WRITE_ALLOWED" != "1" ]; then
-    # BL 锁定/未知：跳过 dtbo 写入；模块仍安装，便于用户解锁后直接使用。
+    # Lite 仅给已解锁 BL + 永久 root 用；门禁不通过就直接拒绝安装，
+    # 不再出现“管理器显示安装成功、页面却弹门禁”的不一致。
     ui_nl
-    ui_print "  Ace6 充电模块 Lite · 仅 dtbo（要求 BL 已解锁）"
+    ui_print "  Ace6 充电模块 Lite · 仅 dtbo（要求 BL 已解锁 + 永久 root）"
     ui_kv "机型"     "${MODEL:-未知}"
     ui_kv "内核"     "${KERNEL_REL:-未知} (${KERNEL_ENV:-unknown})"
     ui_kv "BL 状态"  "${BL_STATE}  ·  vb=${VB_STATE}  ·  flash.locked=${FLASH_LOCKED}"
     ui_nl
     case "$ENGINE_REASON" in
-        jailbreak)  ui_print "  原因：越狱/临时 root（LKM late-load）下写 dtbo 不安全；Lite 保留越狱检测。" ;;
-        bl-locked)  ui_print "  原因：Bootloader 显示已锁定；Lite 不会写 dtbo。" ;;
-        bl-unknown) ui_print "  原因：Bootloader 状态未知（cmdline 冲突/异常，或读不到）；Lite 按保守策略禁止写 dtbo。" ;;
+        jailbreak)  ui_print "  原因：越狱/临时 root（LKM late-load）；Lite 保留越狱检测，拒绝安装。" ;;
+        bl-locked)  ui_print "  原因：Bootloader 显示已锁定；Lite 拒绝安装。" ;;
+        bl-unknown) ui_print "  原因：Bootloader 状态未知（cmdline 冲突/异常，或读不到）；Lite 拒绝安装。" ;;
         *)          ui_print "  原因：${ENGINE_REASON:-未知}。" ;;
     esac
-    ui_print "  Lite 仅支持已解锁 BL + 永久 root 的 dtbo 路径（任意内核），不提供内核引擎/cvchg 接管。"
-    ui_print "  本次不会写 dtbo，也不会启动 unthrottle 投票剥离；"
-    ui_print "  安装完成，解锁 BL 后可直接使用；无需刷本项目的任何内核。"
-    ui_nl
-    preserve_runtime_data
-    finish_install
-    ui_br
-    ui_print "  安装完成（Lite 门禁；dtbo 未改动）"
-    ui_br
-    ui_nl
-    exit 0
+    ui_print "  Lite 仅支持已解锁 BL + 永久 root 的 dtbo 路径（任意内核）。"
+    ui_print "  本次未安装、未写 dtbo；请先解锁 BL / 退出越狱临时 root 后重试。"
+    abort_clean "Lite 安装取消：当前 $(engine_reason_cn)，需要 BL 已解锁 + 永久 root。"
 fi
 
 # ------------------------------------------------------ dtbo 引擎路径 ----

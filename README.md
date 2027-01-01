@@ -16,7 +16,7 @@
 - 作者：`yjysy2004`
 - 版本：`v1.4.3-ace6.48`（WebUI 门禁可视化：禁用开关灰阶+「门禁禁用」标签、功能页顶部常显原因、应用条/恒压提示明确；另含 v1.4.2 的轮询 4s 与首屏降载；Ace6 参数不变；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.3-ace6.48（全功能）与 v1.4.3-lite-ace6.48（Lite）**，同一 Release 页提供两版。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.3-ace6.48（全功能）与 v1.4.3-lite.1-ace6.48（Lite）**，同一 Release 页提供两版。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -178,15 +178,16 @@ USB_TEMP_LIMIT=50
 - 旧版 `.forced` 升级时归档到 `state/archive/`，不自动清系统 force 值。
 - 修改温度或功率上限会显著增加发热与电池负荷，风险自担。
 
-## Lite 版（v1.4.3-lite-ace6.48，同一 Release）
+## Lite 版（v1.4.3-lite.1-ace6.48，同一 Release）
 
-同页另发 `Ace6-ChargeKit-Lite-v1.4.3-lite-ace6.48.zip`，给**已解锁 BL + 永久 root、但不刷本项目内核**的用户：
+同页另发 `Ace6-ChargeKit-Lite-v1.4.3-lite.1-ace6.48.zip`，给**已解锁 BL + 永久 root、但不刷本项目内核**的用户：
 
 - **仅 dtbo**：不包含 cvchg / 内核引擎切换，不提供“内核引擎接管”；不绑定内核版本/环境，不检查 stock/R2/uwu 白名单（任意内核只要 PLQ110 + dtbo 可读即可）。
 - **保留 BL + 越狱门禁**：BL 明确解锁才写 dtbo；BL 锁定/未知拒绝；保留 `KSU_LATE_LOAD` / `KSU_RUNTIME_MODE` 的越狱/临时 root 检测并拒绝。
 - **不要求刷本项目内核**，但需要 root（装模块、写 dtbo、unthrottle）。
 - **同一模块 ID `ace6_charge_kit`**：Lite 与全功能版二选一，安装 Lite 会替换全功能版，避免两个模块同时抢 dtbo/voter；配置/数据沿用 `/data/obk`。
 - 功能与 UI 与 v1.4.3 共用（PD/QC 27W、UFCS 120W/PPS 10.95A、恒压、unthrottle、可视化门禁）；只去掉内核引擎/cvchg 与内核环境绑定。
+- **安装时门禁**：BL 未解锁/未知、或越狱/临时 root 命中时 Lite **直接拒绝安装**（不再出现“安装成功但页面弹门禁”）；界面也不再显示 full 版“假回锁/内核引擎/cvchg”字样。
 - 风险自担：Lite 不校验内核与 dtbo 是否匹配，也不检查 cvchg 是否运行；装过 cvchg/其他充电内核引擎的机器不要用 Lite，切回全功能版请卸载重装全功能 ZIP。
 - 构建：`bash build.sh`（全功能）与 `bash build-lite.sh`（Lite）；测试：`bash tests/check.sh`、`sh tests/test-lite.sh` 等。
 - 不包含内核引擎/cvchg 支持；`aapplle/op13-cvchg` 仅作为参数参考致谢，详情见 NOTICE。
