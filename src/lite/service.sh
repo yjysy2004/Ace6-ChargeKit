@@ -1,0 +1,194 @@
+#!/system/bin/sh
+# ============================================================================
+#  oplus battery kit - 开机
+#    1) 刷新深放计数，让新的策略表立即重算
+#    2) 按配置恢复运行时开关
+#    3) 检查 dtbo 分区里的内容与配置是否一致
+#    4) 结果写回 module.prop，可在管理器里直接看到
+#    5) 按需拉起恒压涓流守护
+# ============================================================================
+
+MODDIR=${0%/*}
+OBK="$MODDIR/bin/obk"
+PROF="$MODDIR/profiles"
+DATA=/data/obk
+LOG="$DATA/service.log"
+
+# 安装流程没有走完（中途取消或失败）就什么都不做
+[ -f "$MODDIR/installed" ] || exit 0
+
+mkdir -p "$DATA"
+log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
+
+# 等待开机完成：最多 BOOT_WAIT_MAX×5 秒；超时写日志并 exit 0，不永久挂起。
+# 正常开机 boot_completed 很快置 1。
+BOOT_WAIT_MAX=60
+boot_wait=0
+while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$boot_wait" -lt "$BOOT_WAIT_MAX" ]; do
+    boot_wait=$((boot_wait + 1))
+    sleep 5
+done
+if [ "$(getprop sys.boot_completed)" != "1" ]; then
+    log "等待 sys.boot_completed 超时（${BOOT_WAIT_MAX}×5 秒），放弃本次开机启动（不写 dtbo、不启动任何服务）"
+    exit 0
+fi
+sleep 8
+
+[ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 262144 ] && : > "$LOG"
+log "Ace6 ChargeKit  https://github.com/yjysy2004/Ace6-ChargeKit  (based on oplus-battery-kit / oplus-charge-unthrottle)"
+
+# 引擎门禁（只读检测）：越狱临时 root / BL 状态 / cvchg。
+# 非 dtbo 引擎时不写 dtbo、不启动 unthrottle/watchdog/cv_daemon、不改 module.prop，也不做环境刷新；
+# 此时内核引擎 cvchg 自行运行。详见 README「双引擎与环境门禁」。
+if [ ! -f "$MODDIR/lib/env.sh" ]; then
+    log "引擎门禁：缺少 lib/env.sh，无法确认引擎；为安全不写 dtbo、不启动任何服务，跳过"
+    exit 0
+fi
+. "$MODDIR/lib/env.sh"
+engine_select
+if [ "$ENGINE" != "dtbo" ] || [ "$DTBO_WRITE_ALLOWED" != "1" ]; then
+    engine_env > "$DATA/engine.env" 2>/dev/null || true
+    log "Lite 门禁：原因=$(engine_reason_cn)；不写 dtbo、不启动 unthrottle/守护，跳过服务"
+    exit 0
+fi
+
+chmod 0755 "$OBK" 2>/dev/null
+O="$OBK --profiles $PROF --root $DATA"
+[ -x "$OBK" ] || { log "obk 不可执行"; exit 1; }
+
+# 开机刷新环境（Lite）：不绑定内核环境；只记录信息，不因内核/环境未知而跳过。
+if [ -f "$MODDIR/lib/env.sh" ]; then
+    KERNEL_REL="$(uname -r 2>/dev/null)"
+    KERNEL_ENV="$(kernel_env "$KERNEL_REL")"
+    SLOT="$(getprop ro.boot.slot_suffix 2>/dev/null)"
+    PART="/dev/block/bootdevice/by-name/dtbo${SLOT}"
+    ENTRIES="$($OBK --profiles "$PROF" --root "$DATA" --dtbo "$PART" dtbo list 2>/dev/null | awk '/^条目 /{print $2; exit}')"
+    if [ -n "$ENTRIES" ]; then
+        DTBO_ENV="$(dtbo_env "$ENTRIES")"
+        OLD_MODEL="$(sed -n 's/^MODEL=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+        OLD_RULE="$(sed -n 's/^RULE=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+        MODEL="$(getprop ro.product.vendor.name 2>/dev/null)"
+        [ -n "$MODEL" ] || MODEL="$OLD_MODEL"
+        RULE="${OLD_RULE:-PLQ110}"
+        printf 'ENV=lite\nKERNEL=%s\nKERNEL_ENV=%s\nDTBO_ENV=%s\nDTBO_ENTRIES=%s\nMODEL=%s\nRULE=%s\n' \
+            "$KERNEL_REL" "$KERNEL_ENV" "$DTBO_ENV" "$ENTRIES" "$MODEL" "$RULE" \
+            > "$MODDIR/env.conf" 2>/dev/null
+        log "Lite 环境刷新: 内核=${KERNEL_REL} (${KERNEL_ENV}) dtbo=${ENTRIES} 段"
+    else
+        log "Lite：无法读取 dtbo 段数（${PART:-未知}），继续使用现有 env.conf"
+    fi
+fi
+
+
+RULE="$(sed -n 's/^RULE=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+if [ -n "$RULE" ] && [ "$RULE" != "PLQ110" ]; then
+    log "检测到非 PLQ110 规则 (${RULE})，跳过模块服务"
+    exit 0
+fi
+[ -n "$RULE" ] && O="$O --device $RULE"
+ENV="$(sed -n 's/^ENV=//p' "$MODDIR/env.conf" 2>/dev/null | head -n 1)"
+[ "$ENV" = "lite" ] || log "Lite：env.conf 环境标签为 ${ENV:-空}，忽略（Lite 不绑定内核环境）"
+log "Lite 环境: ${ENV:-lite} 规则: ${RULE:-自动}"
+
+get()   { $O cfg get "$1" 2>/dev/null; }
+on()    { [ "$(get "$1")" = "1" ]; }
+# 默认开启的开关：没有设置过也算开
+defon() { v="$(get "$1")"; [ -z "$v" ] || [ "$v" = "1" ]; }
+
+# 一次性迁移：上游 battery-kit 留下的 ddrc/lock_votes/chg_boost 不代表本模块默认
+if [ ! -f "$DATA/.ace6_defaults_v1" ]; then
+    if $O cfg set ddrc=0 lock_votes=0 chg_boost=0 rm_lcf=0 fake_temp=0 cv_daemon=0 \
+               batt_therm=0 pdqc_27w=1 ufcs120_pps65=1 soc_smooth=1 \
+               proto_pps=1 proto_ufcs=1 proto_svooc=1 >/dev/null 2>&1; then
+        : > "$DATA/.ace6_defaults_v1"
+        log "已迁移旧配置到 Ace6 默认值"
+    else
+        log "旧配置默认值迁移失败，保留原配置，下次开机重试"
+    fi
+fi
+
+# --- 1. 深放计数刷新与协议认证 ---------------------------------------------
+# 还原为原厂之后，这两项默认动作也一并停掉
+if on reverted; then
+    log "当前为原厂状态"
+else
+    if $O batt refresh >/dev/null 2>&1; then log "深放计数已刷新"
+    else log "深放计数节点不可用"; fi
+
+    # UFCS 协议认证数据，载荷缺失或开关关闭时跳过
+    if defon auth_ufcs && [ -f "$PROF/auth_ufcs.bin" ]; then
+        $O batt auth ufcs >/dev/null 2>&1 && log "ufcs 认证已下发" || log "ufcs 认证下发失败"
+    fi
+fi
+
+# --- 2. 运行时开关 ---------------------------------------------------------
+# 协议开机即为允许状态，只需要处理被关掉的
+for p in pps ufcs svooc; do
+    defon "proto_$p" && continue
+    if $O batt proto "$p" off >/dev/null 2>&1; then log "协议 $p 已关闭"
+    else log "协议 $p 关闭失败"; fi
+done
+
+if on lock_votes; then
+    $O batt lockvotes on >/dev/null 2>&1 && log "系统充电限流已解除并锁定"
+fi
+
+if on fake_temp; then
+    $O batt faketemp on >/dev/null 2>&1 && log "温度伪装已开启"
+fi
+
+# --- 3. dtbo 内容 ----------------------------------------------------------
+LIST="$($O --json prof list 2>/dev/null)"
+PEND="$(echo "$LIST" | grep -o '"pending":true' | wc -l | tr -d ' ')"
+ACTIVE="$(echo "$LIST" | grep -o '"active":true' | wc -l | tr -d ' ')"
+STATUS=""
+if [ "${PEND:-0}" -gt 0 ]; then
+    case "$LIST" in
+        *'"stock":true'*)
+            if [ -f "$DATA/dtbo.md5" ]; then
+                STATUS="系统更新后 dtbo 已变回官方内容，请在 WebUI 点应用 | "
+            else
+                STATUS="功能尚未写入 dtbo，请在 WebUI 点应用 | "
+            fi ;;
+        *)  STATUS="有 ${PEND} 项改动未写入，请在 WebUI 点应用 | " ;;
+    esac
+fi
+
+# --- 4. 生效判定 -----------------------------------------------------------
+BATT="$($O --json batt status 2>/dev/null)"
+num() { echo "$BATT" | sed -n "s/.*\"$1\": *\(-\{0,1\}[0-9]*\).*/\1/p" | head -n 1; }
+UV="$(num vbat_uv)"; FCC="$(num fcc)"; CC="$(num cycle_count)"
+
+if [ -n "$UV" ] && [ "$UV" -gt 0 ] 2>/dev/null; then
+    if on reverted; then
+        STATUS="已还原为原厂"
+    elif echo "$LIST" | tr '{' '\n' | grep '"id":"ddrc"' | grep -q '"active":true'; then
+        if [ "$UV" -le 2800 ]; then STATUS="${STATUS}降容策略已解除"
+        else STATUS="${STATUS}未生效(截止 ${UV}mV)，断开充电器后重启"; fi
+    else
+        STATUS="${STATUS}官方参数"
+    fi
+    STATUS="$STATUS  截止=${UV}mV FCC=${FCC:-?}mAh 循环=${CC:-?} 生效段=${ACTIVE:-0}"
+else
+    STATUS="${STATUS}读不到电池节点，可能非该充电框架机型"
+fi
+log "$STATUS"
+
+# --- 5. module.prop --------------------------------------------------------
+# 管理器列表里那行描述是最常被看到的位置，顺带带上项目地址
+[ -f "$MODDIR/module.prop.bak" ] && cp -f "$MODDIR/module.prop.bak" "$MODDIR/module.prop"
+sed -i "s#^description=.*#description=${STATUS}  |  github.com/yjysy2004/Ace6-ChargeKit#" \
+    "$MODDIR/module.prop"
+
+# --- 6. 恒压守护 -----------------------------------------------------------
+if on cv_daemon; then
+    if $O daemon start >/dev/null 2>&1; then log "恒压涓流守护已启动"
+    else log "恒压涓流守护启动失败"; fi
+fi
+
+# --- 7. unthrottle 运行时（NoMount 侧） ------------------------------------
+# 不写 system/vendor；只通过 /proc/oplus-votable 剥离系统策略票。
+if [ -f "$MODDIR/unthrottle/service.sh" ]; then
+    log "启动 unthrottle 运行时投票剥离（看门狗）"
+    exec sh "$MODDIR/unthrottle/watchdog.sh"
+fi
