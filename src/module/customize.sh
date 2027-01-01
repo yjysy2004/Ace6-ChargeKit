@@ -276,7 +276,7 @@ up)
     ui_nl
     ui_print "  推荐配置将启用:"
     ui_print "    PD/QC 27W"
-    ui_print "    UFCS 120W 与 PPS 6.5A"
+    ui_print "    UFCS 120W 与 PPS 10.95A"
     ui_print "    显示真实电量"
     ui_print "  保持原厂: LCF、深放降容、温控、FCC"
     ui_print "  不启用: 温度墙、温度伪装、恒压守护、系统限流锁定；不改 HMBIRD 调度版本标记"
@@ -337,6 +337,12 @@ if [ "$apply_needed" -eq 1 ]; then
         ui_print "  应用未成功，dtbo 保持原样。"
         ui_print "  可在 WebUI 里关掉上面提示的功能后重试。"
         apply_needed=0
+    elif [ -f "$MODPATH/bin/dtbo-guard.sh" ]; then
+        if sh "$MODPATH/bin/dtbo-guard.sh" refresh >/dev/null 2>&1; then
+            ui_print "  已刷新 DTBO 备份 SHA256 清单"
+        else
+            ui_print "  警告：DTBO 备份 SHA256 清单刷新失败；还原前会再次校验备份"
+        fi
     fi
 fi
 
@@ -362,6 +368,6 @@ if [ "$apply_needed" -eq 1 ]; then
     fi
 fi
 ui_print "  项目地址 https://github.com/yjysy2004/Ace6-ChargeKit"
-ui_print "  本模块免费开源，问题反馈与更新请以该地址为准。"
+ui_print "  本模块免费使用，问题反馈与更新请以该地址为准。"
 ui_br
 ui_nl

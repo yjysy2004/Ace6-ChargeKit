@@ -31,9 +31,20 @@ validate)
     echo invalid >&2; exit 1
     ;;
 get)
-    for k in ENABLE SCREEN_RELAX THERMAL_RELAX STOP_HORAE BATT_TEMP_LIMIT USB_TEMP_LIMIT; do
-        printf '%s=%s\n' "$k" "$(getval "$k")"
-    done
+    # 与 service 的有效配置一致：缺键/非法时回退安全默认或上一有效快照
+    if [ -r "${0%/*}/common.sh" ]; then
+        . "${0%/*}/common.sh"
+        config_defaults
+        if [ -r "$CONF" ] && config_validate "$CONF"; then config_apply "$CONF"
+        elif [ -r "$CONFIG_VALID" ] && config_validate "$CONFIG_VALID"; then config_apply "$CONFIG_VALID"
+        else ENABLE=0; fi
+        printf 'ENABLE=%s\nSCREEN_RELAX=%s\nTHERMAL_RELAX=%s\nSTOP_HORAE=%s\nBATT_TEMP_LIMIT=%s\nUSB_TEMP_LIMIT=%s\n' \
+            "$ENABLE" "$SCREEN_RELAX" "$THERMAL_RELAX" "$STOP_HORAE" "$BATT_TEMP_LIMIT" "$USB_TEMP_LIMIT"
+    else
+        for k in ENABLE SCREEN_RELAX THERMAL_RELAX STOP_HORAE BATT_TEMP_LIMIT USB_TEMP_LIMIT; do
+            printf '%s=%s\n' "$k" "$(getval "$k")"
+        done
+    fi
     ;;
 set)
     shift

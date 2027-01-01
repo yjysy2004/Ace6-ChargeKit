@@ -23,7 +23,8 @@ echo "== module identity =="
 grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
 grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
-grep -q '^version=v1\.2\.1-ace6\.' "$MOD/module.prop" || fail "module version"
+grep -qE '^version=v[0-9]+\.[0-9]+\.[0-9]+-ace6\.[0-9]+$' "$MOD/module.prop" || fail "module version"
+grep -qE '^versionCode=[0-9]+$' "$MOD/module.prop" || fail "module versionCode"
 
 echo "== rules / switches =="
 python3 - "$MOD" <<'PY'
@@ -132,6 +133,20 @@ assert "COOL_DOWN_VOTER" in svc
 assert 'id="ut-list"' in (mod / "webroot/index.html").read_text()
 assert 'ut-save' in (mod / "webroot/app.js").read_text()
 assert 'SCREEN_RELAX' in (mod / "webroot/app.js").read_text()
+# UI sync / safety assertions (v1.2.2)
+css = (mod / "webroot/app.css").read_text()
+html = (mod / "webroot/index.html").read_text()
+assert 'clamp(' in css and 'focus-visible' in css and '.sw::before' in css
+assert '-webkit-tap-highlight-color:transparent' in css
+assert 'metrics-hint' in html and 'about-obk' in html and 'role="dialog"' in html
+assert 'FEATURE_DESC' in app and 'FEATURE_CONFIRM' in app and 'cvDefDisplay' in app
+assert 'dtbo-guard.sh refresh' in app and 'about-obk' in app
+assert 'FEATURE_DESC' in app and 'sec.desc' in app
+assert 'watchdog.sh' in (mod / "service.sh").read_text()
+assert 'stop_service' in (mod / "unthrottle/uninstall.sh").read_text()
+assert 'refresh)' in guard and 'manifest_binds' in guard and '*..*' in guard
+assert 'dtbo-guard.sh" refresh' in custom
+assert 'unthrottle 退出 rc=' in (mod / "unthrottle/watchdog.sh").read_text()
 print("rule/switch assertions: ok")
 PY
 

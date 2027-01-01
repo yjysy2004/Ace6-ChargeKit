@@ -47,6 +47,7 @@
       </div>
 
       <div class="grid" id="metrics"></div>
+      <p class="hint" id="metrics-hint">电压/功率/关机电压按 2S 显示（×2）；电流与容量为串联值，不×2。</p>
 
       <div class="card">
         <div class="card-hd">
@@ -60,14 +61,14 @@
           </div>
         </div>
         <div class="chart-box"><svg id="chart" viewBox="0 0 640 220" preserveAspectRatio="none"></svg></div>
-        <p class="hint" id="chart-hint">采样每 2 秒一次，仅保留最近 150 点</p>
+        <p class="hint" id="chart-hint">采样每 2 秒一次，仅保留最近 150 点；电压/功率按 2S 显示（功率为估算），电流为串联值。</p>
         <p class="hint" id="chart-note" hidden></p>
       </div>
 
       <div class="card">
         <h2>电池信息</h2>
         <dl class="kv" id="battinfo"></dl>
-        <p class="hint">输入：只有 PD/QC/PPS 读 USB 输入；UFCS/VOOC/SVOOC 直充不读，请看电池功率。电池功率 = 2S 双电芯电压 × 串联电流；未充电时隐藏输入，默认电池功率曲线。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议。限流：有快充会话时用 OPLUS 快充限流，否则用 USB 输入限流。</p>
+        <p class="hint">输入：只有 PD/QC/PPS 读 USB 输入；UFCS/VOOC/SVOOC 直充不读，请看电池功率。电池功率 = 2S 双电芯电压 × 串联电流；未充电时隐藏输入，默认电池功率曲线。握手：PD/QC 按 USB PDO/限流估算；UFCS/PPS/VOOC/SVOOC 按 OPLUS 协议功率。`-oplus` 表示 OPPO/OPLUS 私有或定制协议。限流：有快充会话时用 OPLUS 快充限流，否则用 USB 输入限流。电压/功率/关机电压按 2S 显示（×2）；电流与容量为串联值，不×2。</p>
       </div>
 
       <details class="card" id="runPanel">
@@ -169,8 +170,9 @@
         <h2>项目</h2>
         <dl class="kv">
           <dt>名称</dt><dd>Ace6 充电模块（改版）</dd>
-          <dt>版本</dt><dd id="about-ver">--</dd>
-          <dt>许可证</dt><dd>免费开源</dd>
+          <dt>模块版本</dt><dd id="about-ver">--</dd>
+          <dt>obk 版本</dt><dd id="about-obk">--</dd>
+          <dt>分发</dt><dd>免费使用（上游无 LICENSE 文件，版权归原作者）</dd>
         </dl>
         <div class="repo">
           <span class="repo-url" id="repo-url">https://github.com/yjysy2004/Ace6-ChargeKit</span>
@@ -221,8 +223,8 @@
   </footer>
 
   <div id="toast" class="toast" hidden></div>
-  <div id="modal" class="modal" hidden>
-    <div class="modal-box">
+  <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal-box" tabindex="-1">
       <h3 id="modal-title">确认</h3>
       <p id="modal-body"></p>
       <div class="modal-act">

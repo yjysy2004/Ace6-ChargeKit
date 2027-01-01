@@ -95,6 +95,13 @@ apply() {
 
     set -- $(elect "$v" "$lift")
     type=$1; lifted=$2; kept=$3; res=$4
+    case "$type" in
+        Min|Max|Set_any) ;;
+        *)
+            if voter_owned "$v"; then release_voter "$v" "状态不可解析"; fi
+            return
+            ;;
+    esac
 
     # 开关型（Set_any，如关快充）里有电池温度/过流等需立即生效的安全票，
     # 只在确实出现策略票时才接管，平时交还系统
@@ -123,6 +130,10 @@ apply() {
 }
 
 while true; do
+    if [ ! -d "$MODDIR" ]; then
+        release_all "模块目录已移除"
+        exit 0
+    fi
     load_config || true
     POLL=${POLL_SEC:-1}
 

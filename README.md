@@ -9,12 +9,12 @@
 > 运行时 voter 剥离来自 unthrottle。作者只做了合并、PLQ110 规则、UI 开关和修复，
 > **不是这些上游代码或思路的原作者**，也未获得上游作者背书。
 
-一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 6.5A + 运行时策略票剥离**。
+一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.2.1-ace6.39`（PPS 10.95A 基础 + DTBO 备份 SHA256/还原前校验/还原后状态校验 + 配置 schema 2 迁移与损坏回退 + 2S 功率标记为估算并显示原始电压；真机未验证）
+- 版本：`v1.2.2-ace6.40`（UI 自适应同步 + 默认值/配置缺失安全兜底 + 卸载停服务 + 看门狗 + DTBO 校验绑定与清单刷新 + 2S/串联标注补齐；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.2.1-ace6.39**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.2.2-ace6.40**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -48,14 +48,14 @@
   - `THERMAL_RELAX=1`：剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；可停 horae；
   - 温度上限超过 48/53 会被 `service.sh` 自动夹住。
 - `build.sh` 同时生成模块 ZIP 与完整源码 ZIP（`dist/Ace6-ChargeKit-<version>-source.zip`，git 工作树存在时）。
-- 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 77 项：所有权/温度/配置/锁/卸载遗留/状态写入失败回滚/冲突去重）、`tests/test-service.sh`（service 级 21 项：锁/重复实例/SIGTERM/horae 失败重试）、`tests/profiles.sha256`（锁定原有充电规则与 `bin/obk`）、`tests/device-check.sh`（只读采集，getprop 路径兜底）和 GitHub Actions CI（静态检查 + 两套模拟测试 + 构建）。
+- 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 100 项：所有权/温度/配置/锁/卸载停服务/状态写入失败回滚/冲突去重/默认值安全/缺键回退）、`tests/test-service.sh`（service 级 23 项：锁/重复实例/SIGTERM/horae 失败重试/看门狗）、`tests/test-dtbo.sh`（19 项：SHA256/清单绑定/路径穿越/刷新）、`tests/profiles.sha256`（锁定原有充电规则与 `bin/obk`）、`tests/device-check.sh`（只读采集，getprop 路径兜底）和 GitHub Actions CI（静态检查 + 模拟测试 + 构建）。
 
 ## 默认配置
 
 | 项目 | 默认 | 说明 |
 |---|---|---|
 | `pdqc_27w` | 开 | PD/QC 3A；`input-power-mw=27000`；CPA 协议表 PD/QC=27W |
-| `ufcs120_pps65` | 开 | UFCS 120W 上限、PPS 6.5A、CP 10.95A；不改满电电压/温控 |
+| `ufcs120_pps65` | 开 | UFCS 120W 上限、PPS 10.95A、CP 10.95A；不改满电电压/温控 |
 | `chg_boost` | 已删除 | 不存在 150W/14.6A / 13.7A CP 路径 |
 | `rm_lcf` | 关 | 保留原厂 LCF |
 | `ddrc` | 关 | 保留原厂深放截止 |
@@ -68,6 +68,15 @@
 
 > v1.1.25 起 PPS 协议标签为 120（0x78），软件入口 10.95A；实际请求仍受适配器 APDO、CP 输入、CPA 功率与温度/IBAT 保护限制（11V 上限由出厂 DTSI `target_vbus_mv=11000` + 驱动 clamp 保证）。
 > UFCS 三方实际功率还取决于适配器 APDO；普通三方 UFCS 头通常只有 44W。
+
+## v1.2.2-ace6.40 变更摘要
+
+- **UI 自适应同步**：页面/卡片/仪表/状态格/表单按 `clamp()` 流式缩放，窄屏 380 以下收紧；开关点击热区扩大；键盘 `:focus-visible` 轮廓、触摸设备不显示轮廓；`pre`/日志限制高度滚动；移除弹层背景模糊以减轻 WebView 负担。
+- **功能说明与确认**：功能页开关显示说明文字与“默认关”标签；`fake_temp`、`lock_votes`、`batt_therm`、`ddrc`、`rm_lcf`、`cv_daemon` 开启前二次确认；unthrottle 的 `SCREEN_RELAX`/`THERMAL_RELAX`/`STOP_HORAE` 开启前二次确认；`ENABLE=0` 时给出提示。
+- **2S / 串联标注补齐**：电压/功率/关机电压按 2S 显示并标注估算；电流与容量标注“串联（不×2）”；监控横幅、曲线、电池信息统一；图表按实际像素设置 viewBox，窄屏文字不再被横向压扁。
+- **About 版本**：显示模块 `module.prop` 版本，并单独显示 `obk` 版本；许可证说明改为“免费使用（上游无 LICENSE）”。
+- **伪装温度**：`fake_temp_milli_c` 按 °C 输入（20–60°C）并换算毫度，避免误填 36 变成 0.036°C。
+- **安全/稳定性**：`config_defaults` 与发布默认一致（SCREEN_RELAX=0、STOP_HORAE=0）；配置缺失/损坏且无有效快照时 `ENABLE=0` 停止干预；`ui-config get` 返回有效值；`set_voter`/`release_voter` 对 `force_active/force_val` 读取失败不再猜测，更新校验失败回滚原值；`elect` 无法解析类型时拒绝接管；卸载先 TERM 并等待服务退出，再释放所有权；新增 `unthrottle/watchdog.sh` 在服务异常退出时自动重启；`dtbo-guard.sh` 拒绝 `file=` 路径穿越/子路径、校验实际备份与清单绑定、新增 `refresh`；WebUI/安装应用成功后刷新 SHA256 清单。
 
 ## 多环境自动匹配
 
@@ -129,14 +138,15 @@ USB_TEMP_LIMIT=50
 - **运行时（no system writes）**：unthrottle 通过 `/proc/oplus-votable` 强制投票结果，不写 `/system` 或 `/vendor`；拔线/禁用/卸载可恢复。
 - **不改 GKI Image**，也**不重建 `oplus_chg_v2.ko`**；当前方案不需要改内核 Image。
 
-## 电池 2S 换算（v1.2.1）
+## 电池 2S 换算（v1.2.2）
 
-- 电压、功率、关机电压、曲线电压/功率统一按 2S（×2）显示；电池组电压原始读数也×2。
-- 电流是串联电流（2S 两条电芯同电流），容量是串联 mAh，均不×2；界面会标注。
+- 电压、功率、关机电压、曲线电压/功率统一按 2S（×2）显示；电池组电压原始读数也×2；监控横幅同样按 2S 显示并保留单节备注。
+- 电流是串联电流（2S 两条电芯同电流），容量是串联 mAh，均不×2；指标格、电池信息与曲线提示均标注“串联/不×2”。
+- 图表按实际像素设置 viewBox，窄屏下文字与图形不再横向压扁。
 
-## WebUI 外观（v1.2.0）
+## WebUI 外观（v1.2.0 / v1.2.2 自适应）
 
-WebUI 改为 COUI / ColorOS 风格：浅色卡片 + 绿色强调、圆角层叠、深色自适应、移动端优先；保留原有监控/功能/恒压/系统/关于五页与全部开关、图表、日志功能，不改变任何充电策略。
+WebUI 为 COUI / ColorOS 风格：浅色卡片 + 绿色强调、圆角层叠、深色自适应、移动端优先；保留监控/功能/恒压/系统/关于五页。v1.2.2 同步流式自适应（`clamp` 布局、窄屏收紧、触控热区、`focus-visible`、长 pre 滚动、弹层去模糊）与高风险二次确认；不改变任何充电策略。
 
 ## 安装与回滚
 

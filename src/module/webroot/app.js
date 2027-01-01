@@ -82,7 +82,13 @@ function confirmBox(title, body) {
     $('#modal-title').textContent = title;
     $('#modal-body').textContent = body;
     $('#modal').hidden = false;
-    const done = (v) => {
+    const box = document.querySelector('.modal-box');
+    if (box) box.focus();
+    let done;
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); if (done) done(false); } };
+    document.addEventListener('keydown', onKey);
+    done = (v) => {
+      document.removeEventListener('keydown', onKey);
       $('#modal').hidden = true;
       $('#modal-yes').onclick = null;
       $('#modal-no').onclick = null;
@@ -138,17 +144,17 @@ const S = {
 /* ------------------------------------------------------------ 监控 ---- */
 
 const METRICS = [
-  { k: 'vbat_mv',    t: '电池组电压（2S 估算）', u: 'mV', calc: (s) => { const v = num(s.vbat_mv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
-  { k: 'current_ma', t: '电流',   u: 'mA', calc: (s) => absOr(s.current_ma), fix: 0 },
+  { k: 'vbat_mv',    t: '电池组电压（2S）', u: 'mV', calc: (s) => { const v = num(s.vbat_mv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
+  { k: 'current_ma', t: '串联电流',   u: 'mA', calc: (s) => absOr(s.current_ma), fix: 0 },
   { k: 'power',      t: '电池功率（2S 估算）', u: 'W', calc: (s) => {
       const v = num(s.vbat_mv), i = absOr(s.current_ma);
       return (v && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null; }, fix: 2 },
   { k: 'temp_dc',    t: '温度',   u: '°C', calc: (s) => {
       const n = num(s.temp_dc); return (n === null || n <= -1000) ? null : n / 10; }, fix: 1 },
-  { k: 'fcc',        t: '满充容量', u: 'mAh' },
-  { k: 'rm',         t: '剩余',   u: 'mAh' },
+  { k: 'fcc',        t: '满充容量（串联）', u: 'mAh' },
+  { k: 'rm',         t: '剩余容量（串联）',   u: 'mAh' },
   { k: 'cycle_count',t: '循环',   u: '' },
-  { k: 'vbat_uv',    t: '电池组关机电压（2S 估算）', u: 'mV', calc: (s) => { const v = num(s.vbat_uv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
+  { k: 'vbat_uv',    t: '电池组关机电压（2S）', u: 'mV', calc: (s) => { const v = num(s.vbat_uv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
 ];
 
 function renderMetrics(s) {
@@ -308,9 +314,9 @@ const INFO = [
     return h ? pr + ' · ' + h.text : (pr || '--');
   }],
   ['输入', (s) => { const x = inputPower(s); return x ? x.v.toFixed(2) + ' V / ' + x.i.toFixed(2) + ' A · ' + x.w.toFixed(1) + ' W' + (x.est ? '（PPS 估算）' : '') : '--'; }, (s) => !!inputPower(s)],
-  ['电池功率（2S 估算）', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W（估算，2S 拓扑待确认）' : '--'; }],
-  ['电池组电压（2S，原始读数×2）', (s) => { const v = num(s.vbat_mv); return v === null ? '--' : (v * CELL_SERIES) + ' mV（当前 obk vbat_mv ×2；2S/单节定义待确认）'; }],
-  ['电池电流', (s) => { const i = num(s.current_ma); return i === null ? '--' : i + ' mA'; }],
+  ['电池功率（2S 估算）', (s) => { const v = num(s.vbat_mv), i = absOr(s.current_ma); return (v && v > 0 && i !== null) ? ((v * i * CELL_SERIES) / 1e6).toFixed(1) + ' W（估算）' : '--'; }],
+  ['电池组电压（2S，原始读数×2）', (s) => { const v = num(s.vbat_mv); return v === null ? '--' : (v * CELL_SERIES) + ' mV（obk vbat_mv ×2）'; }],
+  ['电池电流（串联）', (s) => { const i = num(s.current_ma); return i === null ? '--' : i + ' mA'; }],
   ['限流', (s) => { const l = limitInfo(s); if (!l) return '--'; return l.ma + ' mA（' + l.via + (l.by ? ' · ' + (VOTER[l.by] || l.by) : '') + '）'; }, (s) => !!limitInfo(s)],
   ['限流来源', (s) => { const l = limitInfo(s); if (!l) return '--'; return (l.by ? (VOTER[l.by] || l.by) : 'USB 输入限流'); }, (s) => !!limitInfo(s)],
   ['电池温度', (s) => { const n = num(s.temp_dc); return (n === null || n <= -1000) ? '--' : (n / 10).toFixed(1) + ' °C'; }],
@@ -318,7 +324,7 @@ const INFO = [
   ['温控状态', (s) => {
     if (s.usb_online !== 1) return '未连接';
     const by = String(s.limit_by || '');
-    if (by && /(COOL|TEMP|BTB|EIS|BATT)/.test(by)) return '温度类限流介入 · ' + (VOTER[by] || by);
+    if (by && /(COOL|TEMP|BTB|EIS|BATT_TEMP)/.test(by)) return '温度类限流介入 · ' + (VOTER[by] || by);
     return '未见温度类限流（来源：' + (by ? (VOTER[by] || by) : 'USB/默认') + '）';
   }],
   ['充电泵', (s) => {
@@ -389,7 +395,8 @@ function renderRing(s) {
   $('#m-soc').textContent = soc === null || soc < 0 ? '--' : String(soc);
   drawScale(pct);
   const i = absOr(s.current_ma);
-  $('#m-status').textContent = s.usb_online === 1 ? '充电中' : '放电中';
+  const st = String(s.status || '');
+  $('#m-status').textContent = STATUS_ZH[st] || (s.usb_online === 1 ? '充电中' : '放电中');
   const sub = $('#m-sub');
   if (sub) sub.textContent = i === null ? '--' : i + ' mA';
 }
@@ -398,16 +405,15 @@ function pushSeries(s) {
   const v = num(s.vbat_mv), i = absOr(s.current_ma), t = num(s.temp_dc);
   const p = (v !== null && v > 0 && i !== null) ? (v * i * CELL_SERIES) / 1e6 : null;
   const inp = inputPower(s);
-  const ip = inp ? inp.w : 0;
   const add = (k, x) => {
-    if (x === null) return;
+    if (x === null || !isFinite(x)) return;
     S.series[k].push(x);
     if (S.series[k].length > KEEP) S.series[k].shift();
   };
-  add('input', ip);
+  if (inp) add('input', inp.w);
   add('power', p);
   add('current', i);
-  add('voltage', v * CELL_SERIES);
+  if (v !== null && v > 0) add('voltage', v * CELL_SERIES);
   add('temp', (t === null || t <= -1000) ? null : t / 10);
 }
 
@@ -417,7 +423,12 @@ function drawChart() {
   const svg = $('#chart');
   const data = S.series[S.chartKey];
   svg.textContent = '';
-  const W = 640, H = 220, PL = 46, PR = 8, PT = 12, PB = 24;
+  /* 用实际像素宽高做 viewBox，避免窄屏把文字与图形横向压扁 */
+  const box = svg.parentElement;
+  const W = Math.max(260, Math.round((box && box.clientWidth) || 640));
+  const H = Math.max(160, Math.round((box && box.clientHeight) || 220));
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  const PL = 46, PR = 8, PT = 12, PB = 24;
 
   const mk = svgEl;
 
@@ -479,17 +490,44 @@ function needWrite(sec) {
   return (sec.force ? wantForced() : want(sec)) !== sec.active;
 }
 
+const FEATURE_DESC = {
+  rm_lcf: '移除 LCF 充电结束策略（可选）：内核不再自行判满，把充满的最后一程交给恒压涓流守护',
+  ddrc: '解除深放降容：深放计数不再累积，放电截止电压固定在地板值，不再按截止电压修正 FCC',
+  proto_pps: '允许 PPS 协议握手；关闭后不主动协商 PPS',
+  proto_ufcs: '允许 UFCS 协议握手；关闭后不主动协商 UFCS',
+  proto_svooc: '允许 SVOOC 协议握手；关闭后不主动协商 SVOOC',
+  fake_temp: '电池温度伪装：向温度上报节点写入固定值并锁死权限；温度墙高温档需要它配合',
+  lock_votes: '解除系统充电限流（非开屏开关）：锁定系统下发的充电限流；开屏解限请用 unthrottle 的 SCREEN_RELAX，建议保持关闭',
+  cv_daemon: '恒压涓流守护：UFCS 与 PPS 快充到末段时按恒压目标逐步收流，判满后结束快充',
+  pdqc_27w: 'PD/QC 27W（3A）：仅放宽 PD/QC 输入上限；UFCS/PPS/VOOC、FCC 和温控保持原厂',
+  ufcs120_pps65: 'UFCS 120W/10.95A 与 PPS 10.95A：实际受 APDO/CP/CPA/温控限制；不改满电电压和温控',
+  batt_therm: '温度墙抬高到 48/53 摄氏度：需配合温度伪装才会走到 53 度档',
+  soc_smooth: '显示真实电量（soc 平滑/实际电量）',
+};
+const DEFAULT_ON = new Set(['pdqc_27w', 'ufcs120_pps65', 'soc_smooth', 'proto_pps', 'proto_ufcs', 'proto_svooc']);
+const FEATURE_CONFIRM = {
+  fake_temp: ['开启电池温度伪装', '会向温度上报节点写入固定温度并锁死权限，属于高风险操作；温度墙高温档依赖它。确认开启？'],
+  lock_votes: ['开启解除系统充电限流', '会锁定系统下发的充电限流，可能绕过系统主动限流；开屏解限请用 SCREEN_RELAX，建议保持关闭。确认开启？'],
+  batt_therm: ['开启温度墙抬高', '会把温度墙提高到 48/53°C，显著增加发热与电池风险，并需温度伪装配合。确认开启？'],
+  ddrc: ['开启解除深放降容', '电池会被允许放到更低电压，长期可能加速容量衰减。确认开启？'],
+  rm_lcf: ['开启移除 LCF', '充满的最后一程将交给恒压守护；若未启用恒压守护，充满后可能仍有小电流。确认开启？'],
+  cv_daemon: ['开启恒压涓流守护', '该功能直接控制充电电流，参数需按实际设备核实后再调整。确认开启？'],
+};
+
 function sectionRow(sec) {
   const row = el('div', 'row');
   const main = el('div', 'row-main');
   const title = el('div', 'row-title');
   title.appendChild(el('strong', null, sec.title || sec.id));
+  if (!DEFAULT_ON.has(sec.id) && !sec.force) title.appendChild(el('span', 'pill', '默认关'));
   if (sec.force)   title.appendChild(el('span', 'pill lock', '模块必需'));
   if (sec.active)  title.appendChild(el('span', 'pill live', '已写入'));
   if (!sec.runtime && !sec.supported) title.appendChild(el('span', 'pill lock', '本机不适用'));
   if (needWrite(sec)) title.appendChild(el('span', 'pill chg', '待写入'));
   main.appendChild(title);
 
+  const desc = sec.desc || FEATURE_DESC[sec.id];
+  if (desc) main.appendChild(el('div', 'row-desc', desc));
   if (sec.warn) main.appendChild(el('div', 'row-warn', sec.warn));
   if (sec.suggest) {
     const s = sec.suggest.trim();
@@ -536,10 +574,19 @@ const UT_KEYS = [
   ['STOP_HORAE', '温控解限时停止 horae 服务', '默认关闭；只在“温控解限”开启时生效；恢复时验证并重试'],
 ];
 
+const UT_CONFIRM = {
+  SCREEN_RELAX: ['开启解除开屏限流', '会去掉亮屏/系统策略限流票（不再剥离 COOL_DOWN），可能提高亮屏充电功率与发热。确认开启？'],
+  THERMAL_RELAX: ['开启温控解限', '会剥离温控票并按设置的电池/尾插温度上限运行（最高 48/53°C），明显增加发热与电池负荷。确认开启？'],
+  STOP_HORAE: ['开启停止 horae', '会在充电时停止 horae 温控/功耗服务，可能影响亮屏温控与降档。确认开启？'],
+};
+
 function renderUnthrottle() {
   const box = $('#ut-list');
   if (!box) return;
   box.textContent = '';
+  if (S.ut.ENABLE !== '1') {
+    box.appendChild(el('div', 'row-warn', '总开关已关闭：下面的开屏/温控/horae 开关暂时不生效。'));
+  }
   UT_KEYS.forEach(([key, title, desc]) => {
     const row = el('div', 'row');
     const main = el('div', 'row-main');
@@ -575,6 +622,11 @@ async function loadUnthrottle() {
 async function onToggleUnthrottle(key, sw) {
   if (!UT_KEYS.some((x) => x[0] === key)) return;
   const next = sw.getAttribute('aria-checked') !== 'true';
+  if (next && UT_CONFIRM[key]) {
+    const [t, b] = UT_CONFIRM[key];
+    const ok = await confirmBox(t, b);
+    if (!ok) return;
+  }
   sw.disabled = true;
   const r = await exclusive(() =>
     shell('sh ' + MOD + '/unthrottle/ui-config.sh set ' + key + ' ' + (next ? 1 : 0)));
@@ -599,17 +651,22 @@ async function saveUtTemp() {
   if (r.code === 0 &&
       r.stdout.indexOf('BATT_TEMP_LIMIT=' + String(+b)) >= 0 &&
       r.stdout.indexOf('USB_TEMP_LIMIT=' + String(+u)) >= 0) {
-    toast('温度上限已保存（原子写入）');
+    toast('温度上限已保存（原子写入）' + (S.ut.THERMAL_RELAX !== '1' ? '；温控解限关闭时仍按 48/53°C 兜底' : ''));
   } else {
     toast('保存失败：' + errLine(r, '无法写入温度上限'));
   }
   await loadUnthrottle();
 }
 
-function onToggle(sec, sw) {
+async function onToggle(sec, sw) {
   const cur = sw.getAttribute('aria-checked') === 'true';
   const next = !cur;
   if (!okId(sec.id)) { toast('功能标识非法，已忽略'); return; }
+  if (next && FEATURE_CONFIRM[sec.id]) {
+    const [t, b] = FEATURE_CONFIRM[sec.id];
+    const ok = await confirmBox(t, b);
+    if (!ok) return;
+  }
 
   if (!sec.runtime) {
     S.pending[sec.id] = next;
@@ -712,10 +769,13 @@ async function writeSections() {
   }
   S.pending = {};
   await loadSections();
+  const rf = await shell('sh ' + MOD + '/bin/dtbo-guard.sh refresh 2>&1');
+  if (rf.code !== 0) appendLog('DTBO 备份 SHA256 清单刷新失败：' + (rf.stdout || '') + (rf.stderr || ''));
   const after = (await shell('cat /data/obk/restore.conf 2>/dev/null')).stdout;
   const bak = after !== before
     ? '已为当前系统版本导出新的救砖备份，请先把内置存储的 obk_backup 目录拷到电脑。' : '';
-  const rb = await confirmBox('已写入', '改动已写入 dtbo 分区。' + bak + '现在重启？重启前请拔掉充电器。');
+  const rfNote = rf.code === 0 ? '' : '（备份 SHA256 清单刷新失败，还原前请检查备份/清单）';
+  const rb = await confirmBox('已写入', '改动已写入 dtbo 分区。' + bak + rfNote + '现在重启？重启前请拔掉充电器。');
   if (rb) await shell('svc power reboot || reboot');
 }
 
@@ -738,10 +798,24 @@ const CV = [
   ['cv_rise_wait_thr_mv',      '满速区上限',   'mV'],
   ['cv_curr_inc_wait_cycles',  '升流等待圈数', '圈'],
   ['cv_loop_ms',               '主循环周期',   'ms'],
-  ['fake_temp_milli_c',        '伪装温度',     '毫度'],
+  ['fake_temp_milli_c',        '伪装温度',     '°C'],
 ];
 const cvDef = (k) => (S.def[k] !== undefined ? S.def[k] : k === 'fake_temp_milli_c' ? '36000' : '');
 const cvCur = (k) => (S.cfg[k] !== undefined && S.cfg[k] !== '' ? S.cfg[k] : cvDef(k));
+const isFakeTemp = (k) => k === 'fake_temp_milli_c';
+/* fake_temp_milli_c 在配置里是毫摄氏度；界面按 °C 显示/输入 */
+const cvCurDisplay = (k) => {
+  const raw = cvCur(k);
+  if (!isFakeTemp(k)) return raw;
+  const n = Number(raw);
+  return isFinite(n) ? String(n / 1000) : '';
+};
+const cvDefDisplay = (k) => {
+  const raw = cvDef(k);
+  if (!isFakeTemp(k)) return raw;
+  const n = Number(raw);
+  return isFinite(n) ? String(n / 1000) : '';
+};
 
 function renderCv() {
   const f = $('#cv-form');
@@ -753,7 +827,8 @@ function renderCv() {
     const inp = el('input');
     inp.type = 'number';
     inp.id = 'cv-' + k;
-    inp.value = cvCur(k);
+    if (isFakeTemp(k)) { inp.step = '0.1'; inp.min = '20'; inp.max = '60'; }
+    inp.value = cvCurDisplay(k);
     f.appendChild(lb);
     f.appendChild(inp);
   });
@@ -764,7 +839,16 @@ async function saveCv() {
   for (const [k, title] of CV) {
     const v = $('#cv-' + k).value.trim();
     if (!okId(k)) { toast('参数名非法: ' + k); return; }
-    /* 与默认值相同就不落进配置，以后默认值调整时能跟着走 */
+    if (isFakeTemp(k)) {
+      /* 与默认值相同就不落进配置，以后默认值调整时能跟着走 */
+      if (v === '' || v === cvDefDisplay(k)) { unset.push(k); continue; }
+      const n = Number(v);
+      if (!isFinite(n) || n < 20 || n > 60) { toast('“伪装温度”需在 20–60°C'); $('#cv-' + k).focus(); return; }
+      const milli = String(Math.round(n * 1000));
+      if (milli === cvDef(k)) { unset.push(k); continue; }
+      set.push(k + '=' + milli);
+      continue;
+    }
     if (v === '' || v === cvDef(k)) { unset.push(k); continue; }
     if (!okNum(v)) { toast('“' + title + '” 需要整数'); $('#cv-' + k).focus(); return; }
     set.push(k + '=' + v);
@@ -892,13 +976,14 @@ function banner() {
   }
   if (ddrc && ddrc.active && s.vbat_uv > 2800) {
     b.hidden = false; b.className = 'banner bad';
-    b.textContent = '降容策略尚未生效（当前截止 ' + s.vbat_uv +
-      ' mV）。请断开充电器后重启。';
+    b.textContent = '降容策略尚未生效（当前截止 2S ' + (s.vbat_uv * CELL_SERIES) +
+      ' mV / 单节 ' + s.vbat_uv + ' mV）。请断开充电器后重启。';
     return;
   }
   if (ddrc && ddrc.active) {
     b.hidden = false; b.className = 'banner ok';
-    b.textContent = '降容策略已解除，放电截止电压 ' + s.vbat_uv + ' mV。';
+    b.textContent = '降容策略已解除，放电截止电压 2S ' + (s.vbat_uv * CELL_SERIES) +
+      ' mV（单节 ' + s.vbat_uv + ' mV）。';
     return;
   }
   b.hidden = true;
@@ -976,6 +1061,8 @@ async function boot() {
     await loadCfg();
     await loadUnthrottle();
     await tick();
+    const act = document.querySelector('.tab.is-on');
+    if (act && act.dataset.view === 'system') await loadSystem();
     if ($('#runPanel') && $('#runPanel').open) await loadRuntimeState();
     toast('已刷新');
   };
@@ -1018,14 +1105,16 @@ async function boot() {
   const rp = $('#runPanel');
   if (rp) rp.addEventListener('toggle', function () { if (rp.open) loadRuntimeState(); });
   $('#cv-reset').onclick = async () => {
-    CV.forEach(([k]) => { $('#cv-' + k).value = cvDef(k); });
+    CV.forEach(([k]) => { $('#cv-' + k).value = cvDefDisplay(k); });
     toast('已填回默认值，仍需点保存');
   };
 
   const probe = await obk('version');
+  const mv = await shell("sed -n 's/^version=//p' " + MOD + "/module.prop 2>/dev/null");
   const av = $('#about-ver');
-  if (av) av.textContent = probe.code === 0
-    ? probe.stdout.trim().replace(/^obk\s+/, 'v') : '--';
+  if (av) av.textContent = (mv.stdout || '').trim() || '--';
+  const ao = $('#about-obk');
+  if (ao) ao.textContent = probe.code === 0 ? (probe.stdout.trim().replace(/^obk\s+/, 'v') || '--') : '--';
   if (probe.code !== 0) {
     $('#subtitle').textContent = '无法调用 obk';
     $('#banner').hidden = false;

@@ -1,3 +1,13 @@
+# v1.2.2-ace6.40（UI 自适应 + 安全兜底与 DTBO 校验）
+
+- UI：同步 Kernel Center 风格自适应（`clamp` 流式布局、窄屏 380 收紧、触控热区、`:focus-visible`、长 pre 滚动、取景弹层模糊）；功能开关显示说明与“默认关”标签，高危开关与 unthrottle 三个解限开关开启前二次确认；`ENABLE=0` 提示。
+- 2S/串联：监控指标、电池信息、横幅、曲线提示统一标注；图表按实际像素设置 viewBox；About 显示模块版本 + obk 版本；伪装温度改按 °C 输入（20–60°C）。
+- 安全：`config_defaults` 改为 SCREEN_RELAX=0/STOP_HORAE=0；配置缺失/损坏且无有效快照时 `ENABLE=0`；`ui-config get` 返回有效默认值；`force_active/force_val` 读取失败不猜测；更新校验失败回滚原值；`elect` 非法类型不接管。
+- 卸载/服务：卸载先停运行中服务再释放所有权；`watchdog.sh` 异常退出每 3 秒重试（正常退出不重启）；`action.sh` 识别锁残留；`dtbo-guard.sh` 拒绝路径穿越、校验备份与清单绑定并支持 `refresh`；WebUI 应用成功后刷新清单。
+- 测试：check.sh、test-unthrottle 100、test-service 23、test-dtbo 19、test-pps 2 全部通过；真机仍未验证。
+
+---
+
 # v1.2.1-ace6.39（文案/性能修正）
 
 - 电池侧电压/功率/关机电压统一按 2S 换算；“电池电压（原始读数，未×2）”改为“电池组电压（2S，原始读数×2）”，值也乘以 2；电流为串联电流、容量为串联 mAh，不翻倍并已注明。

@@ -56,9 +56,9 @@ strip_quotes() {
 
 config_defaults() {
     ENABLE=1
-    SCREEN_RELAX=1
+    SCREEN_RELAX=0
     THERMAL_RELAX=0
-    STOP_HORAE=1
+    STOP_HORAE=0
     HORAE_RESTART_DELAY=60
     POLL_SEC=1
     BATT_TEMP_LIMIT=45
@@ -174,6 +174,10 @@ load_config() {
     CFG_BAD=1
     if [ -r "$CONFIG_VALID" ] && config_validate "$CONFIG_VALID"; then
         config_apply "$CONFIG_VALID"
+    else
+        # 没有任何有效配置/快照：回到安全默认并停止干预，避免沿用旧值继续强制 voter
+        config_defaults
+        ENABLE=0
     fi
     return 1
 }
@@ -257,10 +261,14 @@ state_update() {
 set_voter() {
     v=$1; res=$2; lifted=${3:-0}; lift=${4:-}
     case "$res" in ''|*[!0-9-]*) log "$v 目标值非法（$res），放弃"; return 2 ;; esac
+    if [ ! -e "$VT/$v/force_active" ]; then
+        log "$v force_active 缺失，放弃接管"
+        return 1
+    fi
     fa=$(cat "$VT/$v/force_active" 2>/dev/null)
     fv=$(cat "$VT/$v/force_val" 2>/dev/null)
-    case "$fa" in 0|1) ;; *) fa="" ;; esac
-    case "$fv" in ''|*[!0-9-]*) fv="" ;; esac
+    case "$fa" in 0|1) ;; *) conflict_once "$v" "fa unreadable" "$v 无法读取 force_active（${fa:-空}），放弃接管"; return 1 ;; esac
+    case "$fv" in ''|*[!0-9-]*) conflict_once "$v" "fv unreadable" "$v 无法读取 force_val（${fv:-空}），放弃接管"; return 1 ;; esac
 
     if voter_owned "$v"; then
         w=$(voter_field "$v" 6)
@@ -278,7 +286,12 @@ set_voter() {
             if ! echo 1 > "$VT/$v/force_active" 2>/dev/null; then log "$v 写 force_active 失败"; return 2; fi
             nfv=$(cat "$VT/$v/force_val" 2>/dev/null)
             if [ "$nfv" != "$res" ]; then
-                log "$v 更新后校验失败（得到 ${nfv:-?}），放弃所有权"
+                log "$v 更新后校验失败（得到 ${nfv:-?}），尝试回滚到原写入值 $w"
+                if echo "$w" > "$VT/$v/force_val" 2>/dev/null && [ "$(cat "$VT/$v/force_val" 2>/dev/null)" = "$w" ]; then
+                    log "$v 已回滚到 $w，保留所有权待重试"
+                    return 2
+                fi
+                echo 0 > "$VT/$v/force_active" 2>/dev/null
                 state_drop "$v" || log "$v 所有权记录移除失败"
                 return 2
             fi
@@ -332,9 +345,13 @@ release_voter() {
     voter_owned "$v" || return 0
     w=$(voter_field "$v" 6)
     orig=$(voter_field "$v" 5)
-    fa=$(cat "$VT/$v/force_active" 2>/dev/null)
+    if [ -e "$VT/$v/force_active" ]; then
+        fa=$(cat "$VT/$v/force_active" 2>/dev/null)
+        case "$fa" in 0|1) ;; *) log "$v 无法读取 force_active，保留所有权待重试"; return 2 ;; esac
+    else
+        fa=""
+    fi
     fv=$(cat "$VT/$v/force_val" 2>/dev/null)
-    case "$fa" in 0|1) ;; *) fa="" ;; esac
     case "$fv" in ''|*[!0-9-]*) fv="" ;; esac
     if [ "$fa" = "1" ] && [ "$fv" != "$w" ]; then
         conflict_once "$v" "release fv=${fv:-?} w=$w" "$v 强制值已被外部修改（当前 ${fv:-?}，原写入 $w），不清理，仅放弃所有权"
@@ -485,6 +502,10 @@ elect() {
             if (val + 0 > mx + 0) mx = val
         }
         END {
+            if (type != "Min" && type != "Max" && type != "Set_any") {
+                printf "invalid 0 0 none\n"
+                exit
+            }
             res = "none"
             if (type == "Set_any") res = (kept > 0) ? 1 : 0
             else if (kept > 0) res = (type == "Max") ? mx : mn

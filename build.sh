@@ -19,7 +19,8 @@ trap 'rm -rf "$STAGE" "$SRC_STAGE"' EXIT
 cp -a "$MOD/." "$STAGE/"
 chmod 0755 "$STAGE/bin/obk" "$STAGE/customize.sh" "$STAGE/service.sh" \
     "$STAGE/uninstall.sh" "$STAGE/unthrottle/service.sh" \
-    "$STAGE/unthrottle/action.sh" "$STAGE/unthrottle/uninstall.sh"
+    "$STAGE/unthrottle/watchdog.sh" "$STAGE/unthrottle/action.sh" \
+    "$STAGE/unthrottle/uninstall.sh"
 (cd "$STAGE" && zip -qr "$OUT" .)
 sha256sum "$OUT" > "$OUT.sha256"
 echo "built: $OUT"

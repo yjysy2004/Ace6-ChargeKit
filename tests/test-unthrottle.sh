@@ -176,6 +176,78 @@ printf 'BROKEN LINE\n' >> "$CONF"
 load_config >/dev/null 2>&1; rc=$?
 assert_eq "$rc" 1 "malformed config rejected"
 
+# ---- safe defaults / missing config / partial config ----
+config_defaults
+assert_eq "$SCREEN_RELAX" 0 "config_defaults SCREEN_RELAX safe"
+assert_eq "$STOP_HORAE" 0 "config_defaults STOP_HORAE safe"
+cp "$CONF" "$T/cfg.bak" 2>/dev/null || true; cp "$CONFIG_VALID" "$T/valid.bak" 2>/dev/null || true
+printf 'ENABLE=1\nPOLL_SEC=1\n' > "$CONF"
+load_config >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "partial config accepted"
+assert_eq "$SCREEN_RELAX" 0 "partial config SCREEN_RELAX default off"
+assert_eq "$STOP_HORAE" 0 "partial config STOP_HORAE default off"
+rm -f "$CONF" "$CONFIG_VALID"
+load_config >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 1 "missing config rejected"
+assert_eq "$ENABLE" 0 "missing config disables intervention"
+cp "$T/cfg.bak" "$CONF" 2>/dev/null || true; cp "$T/valid.bak" "$CONFIG_VALID" 2>/dev/null || true
+
+# ---- force_active/force_val unavailable must not be guessed ----
+mkdir -p "$ACE6_VT/BAD_FA"; printf 'junk\n' > "$ACE6_VT/BAD_FA/force_active"; printf '100\n' > "$ACE6_VT/BAD_FA/force_val"
+set_voter BAD_FA 5000 0 "" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 1 "junk force_active rejected"
+assert_eq "$(cat "$ACE6_VT/BAD_FA/force_active")" junk "junk force_active untouched"
+voter_owned BAD_FA; assert_eq "$?" 1 "junk force_active not owned"
+mkdir -p "$ACE6_VT/BAD_FV"; printf '0\n' > "$ACE6_VT/BAD_FV/force_active"; rm -f "$ACE6_VT/BAD_FV/force_val"
+set_voter BAD_FV 5000 0 "" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 1 "missing force_val rejected"
+assert_eq "$(cat "$ACE6_VT/BAD_FV/force_active")" 0 "missing force_val not activated"
+# release keeps ownership if force_active becomes unreadable
+mkv REL_CURR 0 50
+set_voter REL_CURR 4000 0 "" >/dev/null 2>&1
+printf 'junk\n' > "$ACE6_VT/REL_CURR/force_active"
+release_voter REL_CURR >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 2 "release with unreadable active returns 2"
+voter_owned REL_CURR; assert_eq "$?" 0 "ownership retained on unreadable active"
+printf '1\n' > "$ACE6_VT/REL_CURR/force_active"
+release_voter REL_CURR >/dev/null 2>&1
+# unparsable /status must not acquire
+mkdir -p "$ACE6_VT/BAD_STATUS"; printf '0\n' > "$ACE6_VT/BAD_STATUS/force_active"; printf '100\n' > "$ACE6_VT/BAD_STATUS/force_val"
+printf 'NO EFFECTIVE LINE\n' > "$ACE6_VT/BAD_STATUS/status"
+assert_eq "$(elect BAD_STATUS '')" "invalid 0 0 none" "elect invalid type"
+# ui-config get returns effective safe defaults for missing keys
+UD2="$T/ui2"; mkdir -p "$UD2"
+cp "$ROOT/src/module/unthrottle/ui-config.sh" "$UD2/ui-config.sh"
+cp "$ROOT/src/module/unthrottle/common.sh" "$UD2/common.sh"
+printf 'ENABLE=1\n' > "$UD2/config.conf"
+gout=$(ACE6_CONF="$UD2/config.conf" sh "$UD2/ui-config.sh" get 2>/dev/null)
+echo "$gout" | grep -qx 'ENABLE=1' && ok || bad "ui get ENABLE"
+echo "$gout" | grep -qx 'SCREEN_RELAX=0' && ok || bad "ui get SCREEN_RELAX default 0"
+echo "$gout" | grep -qx 'STOP_HORAE=0' && ok || bad "ui get STOP_HORAE default 0"
+
+# ---- uninstall stops running service (fake service with TERM trap) ----
+US="$T/umod2"; UST2="$T/ustate2"; UVT2="$T/uvt2"
+mkdir -p "$US/unthrottle" "$UST2/runtime.lock" "$UVT2/OWN_CURR"
+cp "$ROOT/src/module/unthrottle/common.sh" "$US/unthrottle/common.sh"
+cp "$ROOT/src/module/unthrottle/uninstall.sh" "$US/unthrottle/uninstall.sh"
+printf '1\n' > "$UVT2/OWN_CURR/force_active"; printf '500\n' > "$UVT2/OWN_CURR/force_val"
+printf 'OWN_CURR|%s|uboot1|0|10|500|1\n' "$OWNER_ID" > "$UST2/voters.conf"
+cat > "$US/unthrottle/service.sh" <<'ST'
+#!/bin/sh
+trap 'echo term > "$TERM_MARK"; exit 0' TERM INT HUP
+while true; do sleep 0.2 2>/dev/null || sleep 1; done
+ST
+TERM_MARK="$T/term_mark"; export TERM_MARK; rm -f "$TERM_MARK"
+sh "$US/unthrottle/service.sh" & spid=$!
+printf '%s\n' "$spid" > "$UST2/runtime.lock/pid"; printf 'uboot1\n' > "$UST2/runtime.lock/boot"
+ACE6_VT="$UVT2" ACE6_STATE_DIR="$UST2" ACE6_LOG="$T/ulog2" ACE6_BOOT_ID=uboot1 sh "$US/unthrottle/uninstall.sh" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "uninstall with service rc"
+[ -f "$TERM_MARK" ] && ok || bad "uninstall did not TERM service"
+kill -0 "$spid" 2>/dev/null && bad "service still alive after uninstall" || ok
+wait "$spid" 2>/dev/null
+assert_eq "$(cat "$UVT2/OWN_CURR/force_active" 2>/dev/null)" 0 "uninstall after service released owner"
+[ ! -d "$UST2/runtime.lock" ] && ok || bad "uninstall left runtime.lock"
+
 # ---- ui-config atomic multi-key ----
 UD="$T/ui"; mkdir -p "$UD"
 cp "$ROOT/src/module/unthrottle/ui-config.sh" "$UD/ui-config.sh"

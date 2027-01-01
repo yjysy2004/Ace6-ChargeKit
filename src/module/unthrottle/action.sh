@@ -15,7 +15,17 @@ echo "电池 ${b}°C / 上限 ${BATT_TEMP_LIMIT}°C（关闭温控解限时兜�
 echo "尾插 ${u}°C / 上限 ${USB_TEMP_LIMIT}°C（关闭温控解限时兜底取 ${MAX_USB_TEMP_LIMIT}°C）"
 echo "horae: $(getprop init.svc.horae 2>/dev/null)"
 if [ -d "$LOCK_DIR" ]; then
-    echo "unthrottle 实例: pid=$(cat "$LOCK_DIR/pid" 2>/dev/null) boot=$(cat "$LOCK_DIR/boot" 2>/dev/null)"
+    lpid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+    lboot=$(cat "$LOCK_DIR/boot" 2>/dev/null)
+    if [ "$lboot" = "$BOOT_ID" ] && [ -n "$lpid" ] && [ -d "/proc/$lpid" ]; then
+        lcmd=$(tr '\0' ' ' < "/proc/$lpid/cmdline" 2>/dev/null)
+        case "$lcmd" in
+            *unthrottle/service.sh*) echo "unthrottle 实例: pid=$lpid boot=$lboot（运行中）" ;;
+            *) echo "unthrottle 实例: 锁内 pid=$lpid 非服务进程（${lcmd:-未知}）" ;;
+        esac
+    else
+        echo "unthrottle 实例: 锁残留（pid=${lpid:-?} boot=${lboot:-?}，未见对应服务进程）"
+    fi
 else
     echo "unthrottle 实例: 未运行/无锁"
 fi

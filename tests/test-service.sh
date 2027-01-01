@@ -121,5 +121,27 @@ grep -q 'horae 恢复重试成功' "$T/run.log" && ok || bad "horae retry succes
 kill -TERM "$p3" 2>/dev/null
 wait_for '[ ! -d "$STATE_DIR/runtime.lock" ]' 20 && ok || bad "p3 lock not removed on TERM (timeout)"
 wait "$p3" 2>/dev/null
+# ---- watchdog: restarts non-zero exits, stops on clean exit ----
+WD="$T/wd"; mkdir -p "$WD/unthrottle"
+cp "$ROOT/src/module/unthrottle/watchdog.sh" "$WD/unthrottle/watchdog.sh"
+cat > "$WD/unthrottle/service.sh" <<'ST'
+#!/bin/sh
+n=$(cat "$WD_COUNT" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$WD_COUNT"
+[ "$n" -ge 2 ] && exit 0
+exit 3
+ST
+WD_COUNT="$T/wd_count"; export WD_COUNT; rm -f "$WD_COUNT"
+ACE6_WATCHDOG_RETRY=0 sh "$WD/unthrottle/watchdog.sh" >/dev/null 2>&1
+assert_eq "$(cat "$WD_COUNT" 2>/dev/null)" 2 "watchdog restarted once then stopped on 0"
+# watchdog stops when module disabled
+cat > "$WD/unthrottle/service.sh" <<'ST'
+#!/bin/sh
+echo x >> "$WD_COUNT2"; exit 3
+ST
+WD_COUNT2="$T/wd_count2"; export WD_COUNT2; rm -f "$WD_COUNT2"; : > "$WD/remove"
+ACE6_WATCHDOG_RETRY=0 sh "$WD/unthrottle/watchdog.sh" >/dev/null 2>&1
+[ ! -f "$WD_COUNT2" ] && ok || bad "watchdog ran while module disabled"
+rm -f "$WD/remove"
+
 echo "service simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
