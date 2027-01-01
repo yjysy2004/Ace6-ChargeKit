@@ -224,6 +224,8 @@ BL_SOURCE=cmdline
 
 ### 与 cvchg 的关系与注意
 
+- 机型参考数据：仓库内 [`docs/device-matrix-cvchg-v2.4.2-reference.md`](docs/device-matrix-cvchg-v2.4.2-reference.md) 整理了 cvchg v2.4.2 历史 59 SKU 表（含 PLQ110；GPL-2.0 来源、只作参考，不是运行时数据库；现行 cvchg HEAD 已无静态机型表）。
+
 - cvchg 是外部内核引擎，**不写分区**；本模块只检测与让位，不包含 cvchg 的代码、内核或模块文件。
 - **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：检测到 cvchg（installed 或 running）时本模块即进入内核引擎模式，不写 dtbo、不接管 voter；想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
 - 临时 root（SukiSU LKM 活载）没有开机自启，这个不在本模块处理范围（暂不处理）；临时 root 下本模块只安装、不写 dtbo、不投票。
