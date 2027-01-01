@@ -5,12 +5,11 @@
 
 const MOD  = '/data/adb/modules/ace6_charge_kit';
 const OBK  = MOD + '/bin/obk --profiles ' + MOD + '/profiles --root /data/obk';
-const POLL = 2000;
+const POLL = 4000;
 const KEEP = 150;
 const CELL_SERIES = 2; /* Ace 6: 2S 双电芯；obk vbat 是单电芯，current 是串联电流 */
 const ENGINE_TTL = 30000; /* 引擎状态最短重读间隔（ms），刷新/操作前会强制重读 */
 const SLOW_EVERY = 5;     /* 每 N 次 tick 才读一次 dmesg（约 10 秒），其余 tick 复用缓存 */
-const BOOT_DEFER = 120;   /* 首屏渲染后，延后补 dmesg 与标题/功能页数据的时间（ms） */
 const M_NODES = '__CK_NODES_7f3__';
 const M_SLOW = '__CK_SLOW_7f3__';
 const M_VER = '__CK_VER_7f3__';
@@ -1666,7 +1665,6 @@ function showView(view) {
   if (view === 'monitor') {
     tick();                                  /* 切回监控页立即刷新一次并恢复轮询 */
     startPolling();
-    if (!S.sectionsLoaded) ensureSections(); /* 后台首次没读到标题/功能数据时再试一次 */
     return;
   }
   stopPolling();
@@ -1693,7 +1691,7 @@ async function refreshCurrent() {
   const v = S.view;
   if (v === 'monitor') {
     await tick();
-    if (!S.sectionsLoaded) ensureSections(); /* 只在首屏标题/功能数据尚未读到时补一次 */
+    await loadSlowProbe();
     const rp = $('#runPanel');
     if (rp && rp.open) await loadRuntimeState();
   } else if (v === 'features') {
@@ -1795,6 +1793,8 @@ async function boot() {
   };
 
   /* 首屏只等引擎门禁和第一帧监控；功能/恒压/解限/关于的数据进对应页时再读 */
+  const sub0 = $('#subtitle');
+  if (sub0) sub0.textContent = 'PLQ110 · Ace6 充电模块';
   await Promise.all([loadEngine(true), tick()]);
   if (S.obkRc === 126 || S.obkRc === 127) {
     /* 模块程序不存在或不可执行：与旧版 obk version 探测失败一致，直接提示并停止轮询 */
@@ -1806,8 +1806,6 @@ async function boot() {
     return;
   }
   startPolling();
-  /* 首屏画完再补 PPS dmesg 与标题/功能页数据，不挡首屏 */
-  setTimeout(() => { loadSlowProbe(); ensureSections(); }, BOOT_DEFER);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { stopPolling(); return; }
     loadEngine(false);                   /* 回到前台时低频率重读引擎状态（30s 节流） */
