@@ -1,3 +1,12 @@
+# v1.3.2-ace6.44（撤回 Ace6 PPS 55W 误改，恢复原设定）
+
+- 撤回 v1.3.1 对 Ace6 的 PPS 55W 改动：恢复 `ufcs120_pps65` 的完整 UFCS/PPS 规则、PPS 10.95A/120W 标签与当前全部参数（PD/QC 27W、UFCS 120W、PPS 10.95A）。
+- Ace 6 的现有参数不动；双引擎门禁/WebUI 与 v1.3.0 相同。
+- 多机型策略：当前运行期只支持 PLQ110；其他机型不加规则、维持原厂；将来扩展也只允许 QC/PD 与 PPS 55W，其余原厂。
+- v1.3.1 的错误 Release 已删除；本版为恢复后的正式记录。Host 测试与 CI 通过；真机未验证。
+
+---
+
 # v1.3.0-ace6.42（双引擎环境门禁）
 
 - **BL / 越狱 / cvchg 只读检测**：`/proc/cmdline` 的 verifiedbootstate 优先于 `getprop`（`oh_my_keymint` 等 resetprop 伪装不会误伤）；`PROPS_SPOOFED`/`BL_SOURCE` 记录伪装与来源；任何冲突/未知都不写 dtbo。

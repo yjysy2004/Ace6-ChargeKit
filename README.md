@@ -12,9 +12,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.3.0-ace6.42`（双引擎环境门禁：BL/越狱/cvchg 自动选择，越狱/锁 BL/未知时禁止写 dtbo 并让位外部 cvchg 内核引擎；WebUI 同步门禁；host 测试 test-engine 342 项；真机未验证）
+- 版本：`v1.3.2-ace6.44`（撤回 v1.3.1 对 Ace6 的 PPS 55W 误改，**恢复 Ace6 全部既有参数**（PD/QC 27W、UFCS 120W、PPS 10.95A）；双引擎环境门禁：BL/越狱/cvchg 自动选择，越狱/锁 BL/未知时禁止写 dtbo 并让位外部 cvchg 内核引擎；host 测试全过；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.3.0-ace6.42**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.3.2-ace6.44**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -78,6 +78,12 @@
 - **About 版本**：显示模块 `module.prop` 版本，并单独显示 `obk` 版本；许可证说明改为“免费使用（上游无 LICENSE）”。
 - **伪装温度**：`fake_temp_milli_c` 按 °C 输入（20–60°C）并换算毫度，避免误填 36 变成 0.036°C。
 - **安全/稳定性**：`config_defaults` 与发布默认一致（SCREEN_RELAX=0、STOP_HORAE=0）；配置缺失/损坏且无有效快照时 `ENABLE=0` 停止干预；`ui-config get` 返回有效值；`set_voter`/`release_voter` 对 `force_active/force_val` 读取失败不再猜测，更新校验失败回滚原值；`elect` 无法解析类型时拒绝接管；卸载先 TERM 并等待服务退出，再释放所有权；新增 `unthrottle/watchdog.sh` 在服务异常退出时自动重启；`dtbo-guard.sh` 拒绝 `file=` 路径穿越/子路径、校验实际备份与清单绑定、新增 `refresh`；WebUI/安装应用成功后刷新 SHA256 清单。
+
+## 多机型策略（2027-01-01）
+
+- 当前运行期**只支持 PLQ110（Ace 6）**；Ace 6 的现行参数（PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A、协议与温度策略等）保持当前设定，不再按“PPS 压回 55W”调整。
+- 其他机型：当前不写入任何规则，维持原厂。以后扩展多机型时，**只允许 QC/PD 与 PPS 55W 两项通用调整，其余全部维持原厂**（不套用 Ace 6 的 UFCS 120W/PPS 10.95A/策略表/温控等参数）。
+- `docs/device-matrix-cvchg-v2.4.2-reference.md` 的 59 SKU 表只作参考，不是运行时数据库。
 
 ## 多环境自动匹配
 
