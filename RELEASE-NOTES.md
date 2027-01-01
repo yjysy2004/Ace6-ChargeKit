@@ -1,3 +1,13 @@
+# v1.4.0-ace6.45（审计修复 + 三仓库致谢/许可 + 参数参考）
+
+- **P1 修复**：cvchg 禁用/待移除识别；一次性温控默认迁移；运行中引擎重检并释放所有权/停 cv_daemon；启动等待 300 秒上限；恒压读取失败保护；内核引擎模式恢复原厂 dtbo 指引 + 11 键完整显示。
+- **测试/CI**：`profiles.sha256` 纳入 check；修掉恒真断言；新增 cvchg 标记、迁移、运行期切换、超时、UI 配置失败等回归。Host：engine 372、service 66、unthrottle 107、dtbo 19、pps 2，check 全过。
+- **参数/Ace6**：Ace6 规则参数完全不动（PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/0x78）；其他机型不写规则；新增 battery-kit 8 机型参数参考表（不参与运行期）。
+- **致谢/许可**：README/NOTICE/About/安装器/module.prop 补齐第三仓库 aapplle/op13-cvchg（GPL-2.0-only，外部引擎/参考数据，未并入代码）及 fkhorae；加 `docs/licenses/GPL-2.0.txt`；模块 ZIP 带 NOTICE 与许可文件；前两上游无 LICENSE 的风险明确说明。
+- 版本 v1.4.0-ace6.45（versionCode 48）；真机未验证。
+
+---
+
 # v1.3.2-ace6.44（撤回 Ace6 PPS 55W 误改，恢复原设定）
 
 - 撤回 v1.3.1 对 Ace6 的 PPS 55W 改动：恢复 `ufcs120_pps65` 的完整 UFCS/PPS 规则、PPS 10.95A/120W 标签与当前全部参数（PD/QC 27W、UFCS 120W、PPS 10.95A）。

@@ -6,7 +6,18 @@ ROOTMOD=${MODDIR%/*}
 CONF=$MODDIR/config.conf
 . "$MODDIR/common.sh"
 
-until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 5; done
+# 等待开机完成：最多 BOOT_WAIT_MAX×5 秒；超时写日志并 exit 0（watchdog 见 0 停止），
+# 不无限挂起。正常开机 boot_completed 很快置 1。
+BOOT_WAIT_MAX=60
+boot_wait=0
+while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$boot_wait" -lt "$BOOT_WAIT_MAX" ]; do
+    boot_wait=$((boot_wait + 1))
+    sleep 5
+done
+if [ "$(getprop sys.boot_completed)" != "1" ]; then
+    log "等待 sys.boot_completed 超时（${BOOT_WAIT_MAX}×5 秒），放弃启动，不写 voter"
+    exit 0
+fi
 
 # 引擎门禁：只有 dtbo 引擎才接管 voter。越狱临时 root / BL 锁定或未知 / 检测到 cvchg 时
 # 不写 voter，直接 exit 0（watchdog 见 rc=0 会停止，不再拉起）。详见 README「双引擎与环境门禁」。
@@ -18,6 +29,20 @@ fi
 engine_select
 if [ "$ENGINE" != "dtbo" ]; then
     log "引擎门禁：原因=$(engine_reason_cn)，引擎=${ENGINE}，内核引擎=${KERNEL_ENGINE}（cvchg=${CVCHG_STATE}）；本模块不写 voter，退出"
+    # 同 boot 引擎变化/异常退出后重启：先释放本模块在本 boot 拥有的强制（含由本模块停止的 horae），
+    # 避免残留强制值压过新内核引擎。只有能拿到运行锁才动 voter；锁被在跑实例持有时不碰，
+    # 由该实例的周期重检自行让位后释放。
+    if [ -s "$STATE_DIR/voters.conf" ] || [ -f "$STATE_DIR/horae.state" ]; then
+        if acquire_lock; then
+            state_init >/dev/null 2>&1 || true
+            unforce_all
+            recover_horae
+            release_lock
+            log "引擎门禁：已释放本 boot 遗留所有权（非 dtbo 引擎），并恢复由本模块停止的 horae"
+        else
+            log "引擎门禁：另一实例持有运行锁，跳过遗留所有权释放（由该实例重检引擎后释放）"
+        fi
+    fi
     exit 0
 fi
 
@@ -57,6 +82,22 @@ retry_horae() {
     fi
 }
 
+# 引擎切换时若恒压守护由本模块启动（cv_daemon=1），尽力停止；不可用/失败只记日志，不影响退出。
+OBK="$ROOTMOD/bin/obk"
+PROF="$ROOTMOD/profiles"
+OBK_DATA=/data/obk
+stop_cv_daemon_if_enabled() {
+    [ -x "$OBK" ] || return 0
+    [ -d "$PROF" ] || return 0
+    _cv=$("$OBK" --profiles "$PROF" --root "$OBK_DATA" cfg get cv_daemon 2>/dev/null)
+    [ "$_cv" = "1" ] || return 0
+    if "$OBK" --profiles "$PROF" --root "$OBK_DATA" daemon stop >/dev/null 2>&1; then
+        log "引擎切换：已停止恒压守护（cv_daemon=1）"
+    else
+        log "引擎切换：恒压守护停止失败（cv_daemon=1），请重启设备或手动处理"
+    fi
+}
+
 release_all() {
     unforce_all
     h_ok=1
@@ -92,6 +133,10 @@ CFG_BAD=0
 config_defaults
 load_config || true
 log "启动 v2.2 battery=${BATT_Z:-缺失} usb=${USB_Z:-缺失} boot=${BOOT_ID}"
+
+# 运行中引擎重检（默认每 5 秒）：同 boot 内加载 cvchg 等引擎变化时让位，见主循环。
+ENGINE_RECHECK_SEC=${ACE6_ENGINE_RECHECK_SEC:-5}
+eng_last=$(date +%s)
 
 # 处理单个投票项；set_voter 负责所有权申请/更新/冲突拒绝
 apply() {
@@ -146,6 +191,19 @@ while true; do
     if [ ! -d "$MODDIR" ]; then
         release_all "模块目录已移除"
         exit 0
+    fi
+    # 周期性重检引擎：ENGINE != dtbo 时记录原因并释放本 boot 已拥有的强制/horae，
+    # 必要时停 cv_daemon，然后 exit 0（watchdog 见 0 停止；重复 release 安全）。
+    now=$(date +%s)
+    if [ $((now - eng_last)) -ge "$ENGINE_RECHECK_SEC" ]; then
+        eng_last=$now
+        engine_select
+        if [ "$ENGINE" != "dtbo" ]; then
+            log "引擎切换：原因=$(engine_reason_cn)，引擎=${ENGINE}，内核引擎=${KERNEL_ENGINE}（cvchg=${CVCHG_STATE}）；释放本 boot 已拥有的强制并退出"
+            release_all "引擎切换"
+            stop_cv_daemon_if_enabled
+            exit 0
+        fi
     fi
     load_config || true
     POLL=${POLL_SEC:-1}

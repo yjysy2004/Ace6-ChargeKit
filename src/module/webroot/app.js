@@ -57,6 +57,20 @@ async function obkJson(args) {
   try { return JSON.parse(r.stdout); } catch (e) { return null; }
 }
 
+/* 只读配置用：命令返回 0 且输出是 JSON 对象才算读取成功。
+   obkJson 会把失败吞成 null，而“空配置 {}”本身是合法结果，
+   这里必须能把“读到空配置”和“根本没读到”分开，避免保存时误清空。 */
+async function obkJsonStrict(args) {
+  const r = await obk('--json ' + args);
+  if (r.code !== 0) return null;
+  const out = String(r.stdout || '').trim();
+  if (!out) return null;
+  try {
+    const j = JSON.parse(out);
+    return (j && typeof j === 'object' && !Array.isArray(j)) ? j : null;
+  } catch (e) { return null; }
+}
+
 /* ------------------------------------------------------------ 工具 ---- */
 
 const $  = (s) => document.querySelector(s);
@@ -143,6 +157,10 @@ const S = {
   engine: null,        /* engine-status.sh 解析结果；ok=false 表示读取失败或输出无效 */
   engineAt: 0,         /* 上次引擎状态读取时间戳 */
   sectionsLoaded: false,
+  cfgLoaded: false,    /* 最近一次 cfg get 是否读取成功；失败时保留上次成功的值 */
+  defLoaded: false,    /* 最近一次 cfg defaults 是否读取成功 */
+  cfgTried: false,     /* 是否已尝试过读取恒压配置（区分“还没读”和“读失败”） */
+  cfgGen: 0,           /* 恒压配置读取序号，丢弃过期的读取结果 */
 };
 
 /* ------------------------------------------------------------ 监控 ---- */
@@ -484,6 +502,7 @@ function drawChart() {
 const ENGINE_KEYS = [
   'ENGINE', 'ENGINE_REASON', 'BL_STATE', 'VB_STATE', 'FLASH_LOCKED',
   'JAILBREAK', 'CVCHG_STATE', 'KERNEL_ENGINE', 'DTBO_WRITE_ALLOWED',
+  'PROPS_SPOOFED', 'BL_SOURCE',
 ];
 const ENGINE_REASON_ZH = {
   'bl-unlocked': 'BL 已解锁',
@@ -495,6 +514,8 @@ const ENGINE_REASON_ZH = {
 const BL_ZH = { unlocked: '已解锁', locked: '已锁定', unknown: '未知' };
 const VB_ZH = { green: '绿色', orange: '橙色', yellow: '黄色', red: '红色', unknown: '未知' };
 const CVCHG_ZH = { running: '运行中', installed: '已安装', missing: '未安装' };
+/* BL 判定来源（env.sh 的 BL_SOURCE）：cmdline 权威、props 属性回退、none 无信息 */
+const BL_SOURCE_ZH = { cmdline: 'cmdline', props: 'props', none: '无' };
 /* 门禁生效时一并挡住的写入口（横幅/提示文案共用） */
 const ENGINE_LOCKED_ACTIONS = '「应用并重启」、「还原为原厂」、功能开关（DTBO/运行时）、运行时解限写入与恒压参数保存';
 
@@ -565,6 +586,17 @@ function engineEnvText(e) {
   if (e && e.VB_STATE) parts.push('VB ' + (VB_ZH[e.VB_STATE] || e.VB_STATE));
   if (e && e.FLASH_LOCKED === '1') parts.push('flash 已锁');
   if (e && e.JAILBREAK === '1') parts.push('已越狱');
+  /* 11 键契约新增项：旧后端没有这两键时不显示，不报错 */
+  if (e && e.BL_SOURCE) parts.push('判定来源 ' + (BL_SOURCE_ZH[e.BL_SOURCE] || e.BL_SOURCE));
+  if (e && e.PROPS_SPOOFED === '1') parts.push('属性被 resetprop 伪装（以 cmdline 为准）');
+  return parts.join(' · ');
+}
+
+/* 引擎状态行上的精简版（横幅在可写时是隐藏的，这里要能一直看到） */
+function engineBriefEnv(e) {
+  const parts = [];
+  if (e && e.BL_SOURCE) parts.push('判定来源 ' + (BL_SOURCE_ZH[e.BL_SOURCE] || e.BL_SOURCE));
+  if (e && e.PROPS_SPOOFED === '1') parts.push('属性被 resetprop 伪装');
   return parts.join(' · ');
 }
 
@@ -572,12 +604,14 @@ function engineStatusText() {
   const e = S.engine;
   if (!e) return '引擎状态检测中…';
   if (!e.ok) return '引擎状态读取失败 · 已禁用写入';
+  const brief = engineBriefEnv(e);
+  const tail = brief ? ' · ' + brief : '';
   if (e.ENGINE === 'kernel') {
-    return engineCvchgMissing()
+    return (engineCvchgMissing()
       ? '内核引擎 · 未检测到 cvchg · 已禁用写入'
-      : '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo';
+      : '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo') + tail;
   }
-  return 'DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写');
+  return 'DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写') + tail;
 }
 
 function engineShortBlock() {
@@ -710,6 +744,7 @@ function applyEngineGate() {
     sw.disabled = !allow || sw.dataset.busy === '1';
   });
   syncUtGateNote();
+  syncCvGate();       /* 恒压配置/默认值没读成功时保持禁用；不覆盖引擎门禁结果 */
   if (S.sectionsLoaded) updateApplyBar();
   else if (!allow) {
     const ap = $('#apply');
@@ -1126,6 +1161,7 @@ const CV = [
   ['cv_loop_ms',               '主循环周期',   'ms'],
   ['fake_temp_milli_c',        '伪装温度',     '°C'],
 ];
+const CV_KEYS = CV.map(([k]) => k);
 const cvDef = (k) => (S.def[k] !== undefined ? S.def[k] : k === 'fake_temp_milli_c' ? '36000' : '');
 const cvCur = (k) => (S.cfg[k] !== undefined && S.cfg[k] !== '' ? S.cfg[k] : cvDef(k));
 const isFakeTemp = (k) => k === 'fake_temp_milli_c';
@@ -1142,6 +1178,35 @@ const cvDefDisplay = (k) => {
   const n = Number(raw);
   return isFinite(n) ? String(n / 1000) : '';
 };
+
+/* 恒压配置可保存的条件：cfg get 与 cfg defaults 都读取成功，且默认值里
+   确实有恒压键。缺一不可——否则界面会把空值当“默认值”，保存时把用户
+   配置整批 cfg unset（P1.4）。默认值缺失时只拒绝保存，不改任何配置。 */
+function cvCfgReady() {
+  if (!S.cfgLoaded || !S.defLoaded) return false;
+  const d = S.def || {};
+  return CV_KEYS.some((k) => d[k] !== undefined && d[k] !== '');
+}
+
+function cvGateMsg() {
+  if (!S.cfgTried || cvCfgReady()) return '';
+  if (!S.cfgLoaded && !S.defLoaded) return '恒压配置与默认值读取失败，已禁止保存；请点右上角「刷新」重试。';
+  if (!S.cfgLoaded) return '恒压配置读取失败，已禁止保存；请点右上角「刷新」重试。';
+  if (!S.defLoaded) return '恒压默认值读取失败，已禁止保存；请点右上角「刷新」重试。';
+  return '没有读到恒压默认值，已禁止保存；请点右上角「刷新」重试。';
+}
+
+/* 保存按钮的最终状态 = 引擎允许写（引擎门禁）且恒压配置已成功读取。
+   两处条件每次都一起重算，避免 loadCfg 之后把引擎门禁的禁用冲掉。 */
+function syncCvGate() {
+  const cvSave = $('#cv-save');
+  if (cvSave) cvSave.disabled = !engineAllowsWrite() || !cvCfgReady();
+  const warn = $('#cv-warn');
+  if (!warn) return;
+  const msg = cvGateMsg();
+  warn.textContent = msg;
+  warn.hidden = !msg;
+}
 
 function renderCv() {
   const f = $('#cv-form');
@@ -1161,10 +1226,19 @@ function renderCv() {
 }
 
 async function saveCv() {
+  /* 入口校验：配置/默认值没读成功时，表单里的空值不是用户输入，
+     绝不能拿它去 cfg unset 清空配置。拒绝保存，不改任何配置。 */
+  if (!cvCfgReady()) {
+    toast('恒压配置未成功读取，已拒绝保存；请点右上角「刷新」重试');
+    syncCvGate();
+    return;
+  }
   if (await engineDenyWrite('恒压参数保存')) return;
   const set = [], unset = [];
   for (const [k, title] of CV) {
-    const v = $('#cv-' + k).value.trim();
+    const inp = $('#cv-' + k);
+    if (!inp) { toast('恒压表单尚未就绪，已拒绝保存'); return; }
+    const v = inp.value.trim();
     if (!okId(k)) { toast('参数名非法: ' + k); return; }
     if (isFakeTemp(k)) {
       /* 与默认值相同就不落进配置，以后默认值调整时能跟着走 */
@@ -1181,7 +1255,12 @@ async function saveCv() {
     set.push(k + '=' + v);
   }
   await exclusive(async () => {
-    /* 排队期间状态也可能变化，真正写配置/重启守护前再校验一次 */
+    /* 排队期间可能刷新过配置（读取失败）或引擎状态变化，真正写配置前再校验一次 */
+    if (!cvCfgReady()) {
+      toast('恒压配置未成功读取，已拒绝保存；请点右上角「刷新」重试');
+      syncCvGate();
+      return;
+    }
     if (await engineDenyWrite('恒压参数保存')) return;
     let r = await obk('cfg unset ' + unset.join(' '));
     if (r.code === 0 && set.length) r = await obk('cfg set ' + set.join(' '));
@@ -1197,9 +1276,18 @@ async function saveCv() {
 }
 
 async function loadCfg() {
-  S.cfg = (await obkJson('cfg get')) || {};
-  S.def = (await obkJson('cfg defaults')) || {};
+  const g = ++S.cfgGen;
+  const rawCfg = await obkJsonStrict('cfg get');
+  const rawDef = await obkJsonStrict('cfg defaults');
+  if (g !== S.cfgGen) return;               /* 期间又有新的读取，以它为准 */
+  /* 读取失败不覆盖上次成功的值，也不拿 {} 冒充配置 */
+  if (rawCfg) S.cfg = rawCfg;
+  if (rawDef) S.def = rawDef;
+  S.cfgLoaded = !!rawCfg;
+  S.defLoaded = !!rawDef;
+  S.cfgTried = true;
   renderCv();
+  syncCvGate();                             /* 失败时禁用保存并提示，刷新/重进本页可重试 */
   loadCvLog();
 }
 
@@ -1473,6 +1561,12 @@ async function boot() {
   const rp = $('#runPanel');
   if (rp) rp.addEventListener('toggle', function () { if (rp.open) loadRuntimeState(); });
   $('#cv-reset').onclick = async () => {
+    /* 默认值没读成功时不要用空值覆盖用户当前的输入 */
+    if (!cvCfgReady()) {
+      toast('恒压配置未成功读取，暂不能填入默认值；请点右上角「刷新」重试');
+      syncCvGate();
+      return;
+    }
     CV.forEach(([k]) => { $('#cv-' + k).value = cvDefDisplay(k); });
     toast('已填回默认值，仍需点保存');
   };

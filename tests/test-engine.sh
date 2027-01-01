@@ -39,6 +39,7 @@ reset_env() {
     props
     cmdline
     rm -rf "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS"
+    rm -f "$ACE6_CVCHG_MODULE_DIR/disable" "$ACE6_CVCHG_MODULE_DIR/remove"
     unset KSU_LATE_LOAD KSU_RUNTIME_MODE
 }
 
@@ -214,6 +215,66 @@ mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
 run_engine "cvchg running + installed"
 expect CVCHG_STATE running
 expect_kernel cvchg-present
+
+# ---- 9b. cvchg disabled / pending-removal must NOT count as kernel engine ----
+# 模块目录带 disable 标记（已禁用但还没卸载）：不再算 installed，避免永久让位。
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+: > "$ACE6_CVCHG_MODULE_DIR/disable"
+run_engine "cvchg disable marker + bin/cvchg"
+expect_dtbo
+expect CVCHG_STATE missing
+expect KERNEL_ENGINE missing
+expect JAILBREAK 0
+expect BL_STATE unlocked
+expect BL_SOURCE cmdline
+
+# remove 标记（待移除）同样不算 installed
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/ko"
+: > "$ACE6_CVCHG_MODULE_DIR/remove"
+run_engine "cvchg remove marker + bin/ko"
+expect_dtbo
+expect CVCHG_STATE missing
+expect KERNEL_ENGINE missing
+
+# 只有标记、没有 bin（残留目录）：missing
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR"
+: > "$ACE6_CVCHG_MODULE_DIR/disable"
+run_engine "cvchg disable marker only"
+expect_dtbo
+expect CVCHG_STATE missing
+expect KERNEL_ENGINE missing
+
+# sysfs 仍存在（内核模块已加载）：即使有 disable 标记也判 running
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+: > "$ACE6_CVCHG_MODULE_DIR/disable"
+run_engine "cvchg disable marker + sysfs running"
+expect_kernel cvchg-present
+expect CVCHG_STATE running
+expect KERNEL_ENGINE cvchg
+
+# disable 标记不能压过 BL 锁定：仍按 bl-locked 判
+reset_env
+cmdline 'androidboot.verifiedbootstate=green'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+: > "$ACE6_CVCHG_MODULE_DIR/disable"
+run_engine "cvchg disable marker + BL locked"
+expect_kernel bl-locked
+expect CVCHG_STATE missing
+expect KERNEL_ENGINE missing
+expect BL_STATE locked
+expect FLASH_LOCKED 1
 
 # ---- 10. BL locked beats cvchg; cvchg missing keeps KERNEL_ENGINE=missing ----
 reset_env

@@ -1,3 +1,8 @@
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- Data derived from aapplle/op13-cvchg v2.4.2 (src/rust/device.rs, commit 52838e6),
+     Copyright (C) 2025-2026 aapplle; GPL-2.0-only. Reformatted into markdown table;
+     see ../licenses/GPL-2.0.txt. Not runtime data; unverified reference only. -->
+
 # cvchg v2.4.2 机型参考矩阵（59 SKU，含 PLQ110）
 
 > **不是运行时数据库。** 本表仅作调研 / QA 参考，不参与 ChargeKit 运行期查表；ChargeKit 仍是 PLQ110 专用、以本机 DT/sysfs 与规则为准。

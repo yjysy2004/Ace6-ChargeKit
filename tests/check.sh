@@ -87,7 +87,7 @@ assert 'if [ "$tr" = "1" ]; then\n        apply COOL_DOWN' in svc, "COOL_DOWN on
 assert 'acquire_lock' in svc and 'release_lock' in svc
 assert 'retry_horae' in svc and 'horae 恢复重试成功' in svc and '已释放强制但 horae 尚未恢复' in svc
 assert '所有权记录写入失败' in uc and '所有权记录更新失败' in uc and 'conflict_once' in uc
-assert '所有权记录写入失败' in svc or True
+assert '所有权记录写入失败，立即撤销强制' in uc and '所有权记录更新失败，回滚强制值' in uc, "ownership write failure must roll back force"
 assert 'load_config' in svc and '. "$CONF"' not in svc
 assert 'temp_c' in svc and 'if [ "$bt" = "999" ]' in svc
 assert 'set_voter' in svc and 'migrate_legacy' in svc and 'recover_horae' in svc
@@ -166,11 +166,21 @@ assert 'cmdline' in envsh and 'oplusboot.verifiedbootstate' in envsh
 assert 'jailbreak_mode' not in custom, "customize must not abort on jailbreak; engine gate handles it"
 assert 'engine_select' in custom and 'engine.env' in custom and 'ENGINE" != "dtbo"' in custom
 assert 'preserve_runtime_data' in custom and 'finish_install' in custom
+assert 'migrate_legacy_defaults_once' in custom and '.ace6_ut_defaults_v1' in custom, "legacy default migration must be one-shot"
+assert custom.count('preserve_runtime_data') >= 3, "preserve_runtime_data must stay in both install branches"
+assert 'set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0' in custom
 assert '请先安装 cvchg' in custom and '不会写 dtbo' in custom
 assert '检测到 KSU 越狱模式' not in custom and '检测到 KSU 越狱模式' not in msvc
 assert '. "$MODDIR/lib/env.sh"' in msvc and 'engine_select' in msvc and 'engine.env' in msvc
 assert 'ENGINE" != "dtbo"' in msvc and '不写 dtbo' in msvc and '内核引擎' in msvc and 'engine_reason_cn' in msvc
 assert 'ROOTMOD/lib/env.sh' in svc and 'engine_select' in svc and '不写 voter' in svc and 'ENGINE" != "dtbo"' in svc
+assert "$_ck_cv_mod/disable" in envsh and "$_ck_cv_mod/remove" in envsh, "cvchg disable/remove must not count as installed"
+assert svc.count('engine_select') >= 2, "runtime must re-check engine in the main loop"
+assert 'ACE6_ENGINE_RECHECK_SEC:-5' in svc and '引擎切换' in svc and 'release_all "引擎切换"' in svc
+assert 'stop_cv_daemon_if_enabled' in svc and 'daemon stop' in svc
+assert '已释放本 boot 遗留所有权' in svc, "gate exit must release same-boot owned forces"
+assert 'BOOT_WAIT_MAX=60' in svc and '等待 sys.boot_completed 超时' in svc, "unthrottle boot wait must be bounded"
+assert 'BOOT_WAIT_MAX=60' in msvc and '等待 sys.boot_completed 超时' in msvc, "service boot wait must be bounded"
 eng = (mod / "bin/engine-status.sh").read_text()
 assert '../lib/env.sh' in eng and 'engine_select' in eng and 'engine_env' in eng
 # WebUI full write gate (v1.3.0)
@@ -263,6 +273,84 @@ sh "$UT/ui-config.sh" set BATT_TEMP_LIMIT 49 >/dev/null 2>&1 && fail "ui-config 
 sh "$UT/ui-config.sh" set BATT_TEMP_LIMIT 47 >/dev/null || fail "ui-config temp"
 grep -qx 'BATT_TEMP_LIMIT=47' "$UT/config.conf" || fail "ui-config persisted temp"
 
+echo "== one-time legacy defaults migration =="
+# 从 customize.sh 提取 migrate_legacy_defaults_once()，在临时安装环境里执行：
+# 标记不存在且配置为旧默认 1/0/1 -> 迁移一次并写标记；标记存在 -> 不再重置；
+# 配置非旧默认 -> 只写标记不迁移；迁移失败 -> 不写标记，恢复后可重试。
+MIG="$TMP/mig"
+mkdir -p "$MIG/data" "$MIG/unthrottle"
+cp "$MOD/unthrottle/ui-config.sh" "$MOD/unthrottle/common.sh" "$MOD/unthrottle/config.conf" "$MIG/unthrottle/"
+sed -n '/^migrate_legacy_defaults_once() {$/,/^}$/p' "$MOD/customize.sh" > "$TMP/migrate.fn"
+[ -s "$TMP/migrate.fn" ] || fail "migrate_legacy_defaults_once() not found in customize.sh"
+grep -q '\.ace6_ut_defaults_v1' "$TMP/migrate.fn" || fail "migration marker missing from function"
+mig_reset() {
+    cp "$MOD/unthrottle/config.conf" "$MIG/unthrottle/config.conf"
+    rm -f "$MIG/data/.ace6_ut_defaults_v1" "$MIG/out.log"
+}
+mig_old_defaults() {
+    sed -i 's/^SCREEN_RELAX=.*/SCREEN_RELAX=1/; s/^THERMAL_RELAX=.*/THERMAL_RELAX=0/; s/^STOP_HORAE=.*/STOP_HORAE=1/' "$MIG/unthrottle/config.conf"
+}
+mig() {
+    ( MODPATH="$MIG"; DATA="$MIG/data"
+      . "$TMP/migrate.fn"
+      ui_print() { printf '%s\n' "$*" >> "$MIG/out.log"; }
+      migrate_legacy_defaults_once )
+}
+# A: marker absent + old default 1/0/1 -> migrate once, write marker
+mig_reset
+mig_old_defaults
+mig || fail "migration A rc"
+grep -qx 'SCREEN_RELAX=0' "$MIG/unthrottle/config.conf" || fail "migration A SCREEN_RELAX"
+grep -qx 'THERMAL_RELAX=0' "$MIG/unthrottle/config.conf" || fail "migration A THERMAL_RELAX"
+grep -qx 'STOP_HORAE=0' "$MIG/unthrottle/config.conf" || fail "migration A STOP_HORAE"
+[ -f "$MIG/data/.ace6_ut_defaults_v1" ] || fail "migration A marker missing"
+grep -q '旧默认配置迁移' "$MIG/out.log" || fail "migration A log missing"
+# B: marker exists + user re-sets 1/0/1 -> must NOT be reset on later installs
+mig_old_defaults
+rm -f "$MIG/out.log"
+mig || fail "migration B rc"
+grep -qx 'SCREEN_RELAX=1' "$MIG/unthrottle/config.conf" || fail "marker present but SCREEN_RELAX reset"
+grep -qx 'THERMAL_RELAX=0' "$MIG/unthrottle/config.conf" || fail "marker present but THERMAL_RELAX changed"
+grep -qx 'STOP_HORAE=1' "$MIG/unthrottle/config.conf" || fail "marker present but STOP_HORAE reset"
+[ -f "$MIG/out.log" ] && fail "migration ran again despite marker"
+# C: marker absent + config not old default -> marker written, config untouched
+mig_reset
+mig || fail "migration C rc"
+[ -f "$MIG/data/.ace6_ut_defaults_v1" ] || fail "migration C marker not written"
+grep -qx 'SCREEN_RELAX=0' "$MIG/unthrottle/config.conf" || fail "migration C changed non-legacy config"
+grep -qx 'THERMAL_RELAX=0' "$MIG/unthrottle/config.conf" || fail "migration C changed non-legacy config"
+grep -qx 'STOP_HORAE=0' "$MIG/unthrottle/config.conf" || fail "migration C changed non-legacy config"
+[ -s "$MIG/out.log" ] && fail "migration C printed migration message for non-legacy config"
+# D: migration failure -> no marker, config kept, next run retries and succeeds
+mig_reset
+mig_old_defaults
+mv "$MIG/unthrottle/ui-config.sh" "$MIG/unthrottle/ui-config.sh.real"
+printf '#!/bin/sh\nexit 1\n' > "$MIG/unthrottle/ui-config.sh"
+mig || fail "migration D rc"
+[ -f "$MIG/data/.ace6_ut_defaults_v1" ] && fail "failed migration must not write marker"
+grep -qx 'SCREEN_RELAX=1' "$MIG/unthrottle/config.conf" || fail "failed migration changed config"
+grep -q '旧默认配置迁移失败' "$MIG/out.log" || fail "failed migration warning missing"
+mv -f "$MIG/unthrottle/ui-config.sh.real" "$MIG/unthrottle/ui-config.sh"
+rm -f "$MIG/out.log"
+mig || fail "migration D retry rc"
+[ -f "$MIG/data/.ace6_ut_defaults_v1" ] || fail "migration retry marker missing"
+grep -qx 'SCREEN_RELAX=0' "$MIG/unthrottle/config.conf" || fail "migration retry did not migrate"
+# E: marker write failure -> migration happened, warning printed, next install writes marker
+mig_reset
+mig_old_defaults
+( MODPATH="$MIG"; DATA="$MIG/no-such-data-dir"
+  . "$TMP/migrate.fn"
+  ui_print() { printf '%s\n' "$*" >> "$MIG/out.log"; }
+  migrate_legacy_defaults_once ) 2>/dev/null || fail "migration E rc"
+grep -qx 'SCREEN_RELAX=0' "$MIG/unthrottle/config.conf" || fail "migration E did not migrate config"
+[ -f "$MIG/no-such-data-dir/.ace6_ut_defaults_v1" ] && fail "marker written into missing DATA dir"
+grep -q '旧默认迁移标记写入失败' "$MIG/out.log" || fail "marker write failure warning missing"
+rm -f "$MIG/out.log"
+mig || fail "migration E follow-up rc"
+[ -f "$MIG/data/.ace6_ut_defaults_v1" ] || fail "follow-up install did not write marker"
+grep -qx 'SCREEN_RELAX=0' "$MIG/unthrottle/config.conf" || fail "follow-up install reset config again"
+echo "one-time legacy defaults migration: ok"
+
 echo "== obk profile parse =="
 cp "$MOD/bin/obk" "$TMP/obk"
 chmod 0755 "$TMP/obk"
@@ -288,5 +376,27 @@ if [ "${#OBK[@]}" -gt 0 ]; then
     grep -q '"id":"pdqc_27w".*"default":"on"' "$TMP/prof.json" || fail "pdqc default not on"
     grep -q '"id":"ufcs120_pps65".*"default":"on"' "$TMP/prof.json" || fail "ufcs default not on"
 fi
+
+echo "== profiles.sha256 =="
+# 规则/obk 内容锁定：故意改规则文件时必须同步更新 tests/profiles.sha256。
+( cd "$ROOT" && sha256sum -c tests/profiles.sha256 ) || fail "profiles.sha256 check failed (update tests/profiles.sha256 when changing rules/obk)"
+# 负向自检：篡改哈希清单必须失败，证明上面的校验不是恒真。
+awk '{ $1 = "0000000000000000000000000000000000000000000000000000000000000000"; print }' \
+    tests/profiles.sha256 > "$TMP/bad.sha256"
+( cd "$ROOT" && sha256sum -c "$TMP/bad.sha256" ) >/dev/null 2>&1 && fail "profiles.sha256 negative self-test did not fail"
+
+echo "== attribution / license =="
+[ -f "$ROOT/docs/licenses/GPL-2.0.txt" ] || fail "GPL-2.0.txt missing"
+grep -q 'aapplle/op13-cvchg' "$ROOT/NOTICE.md" || fail "NOTICE missing cvchg attribution"
+grep -q 'GPL-2.0-only' "$ROOT/NOTICE.md" || fail "NOTICE missing GPL-2.0-only"
+grep -q 'fkhorae' "$ROOT/NOTICE.md" || fail "NOTICE missing fkhorae credit"
+grep -q 'op13-cvchg' "$MOD/module.prop" || fail "module.prop missing cvchg attribution"
+grep -q 'op13-cvchg' "$MOD/customize.sh" || fail "installer missing cvchg attribution"
+grep -q 'GPL-2.0' "$MOD/webroot/index.html" || fail "About missing GPL-2.0 wording"
+grep -q 'NOTICE.md' "$ROOT/build.sh" || fail "build.sh must ship NOTICE.md"
+grep -q 'GPL-2.0.txt' "$ROOT/build.sh" || fail "build.sh must ship GPL-2.0.txt"
+grep -q 'op13-cvchg' "$ROOT/README.md" || fail "README missing cvchg attribution"
+grep -q 'device-matrix-battery-kit-reference' "$ROOT/README.md" || fail "README missing battery-kit reference"
+echo "attribution/license assertions: ok"
 
 echo "ALL CHECKS PASSED"

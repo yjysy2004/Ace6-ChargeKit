@@ -175,5 +175,83 @@ assert_eq "$rc" 0 "engine gate cvchg exit rc"
 assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "cvchg gate left PPS force_active untouched"
 grep -q '内核引擎=cvchg' "$T/run.log" && ok || bad "cvchg gate log should name cvchg kernel engine"
 
+# ---- boot_completed wait timeout: bounded wait, log, exit 0 (no infinite hang) ----
+TO="$T/timeout"; mkdir -p "$TO/bin"
+cat > "$TO/bin/getprop" <<'ST'
+#!/bin/sh
+echo
+ST
+cat > "$TO/bin/sleep" <<'ST'
+#!/bin/sh
+exit 0
+ST
+chmod +x "$TO/bin/getprop" "$TO/bin/sleep"
+rm -rf "$STATE_DIR"; mkdir -p "$STATE_DIR"
+PATH="$TO/bin:$PATH" ACE6_LOG="$TO/run.log" sh "$SVC/unthrottle/service.sh" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "boot wait timeout exit rc"
+grep -q '等待 sys.boot_completed 超时' "$TO/run.log" && ok || bad "boot wait timeout log missing"
+[ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "boot wait timeout should not acquire lock"
+
+# root service.sh 同样有上限：把 DATA 重定向到临时目录后仿真超时（不写 /data/obk）
+RS="$T/rootsvc"; mkdir -p "$RS"
+sed "s|^DATA=/data/obk|DATA=$T/rootdata|" "$ROOT/src/module/service.sh" > "$RS/service.sh"
+: > "$RS/installed"
+PATH="$TO/bin:$PATH" sh "$RS/service.sh" >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "root service boot wait timeout exit rc"
+grep -q '等待 sys.boot_completed 超时' "$T/rootdata/service.log" && ok || bad "root service boot timeout log missing"
+
+# ---- runtime engine switch: release owned forces/horae, exit 0 (watchdog stops) ----
+rm -rf "$STATE_DIR" "$T/no-cvchg-sys"; mkdir -p "$STATE_DIR"
+echo 40000 > "$SYS/class/thermal/thermal_zone1/temp"
+echo 30000 > "$SYS/class/thermal/thermal_zone2/temp"
+printf '0\n' > "$VT/PPS_CURR/force_active"; printf '100\n' > "$VT/PPS_CURR/force_val"
+printf '0\n' > "$VT/COOL_DOWN/force_active"; printf '100\n' > "$VT/COOL_DOWN/force_val"
+echo running > "$MOCK_HORAE"; : > "$MOCK_START_OK"
+ACE6_ENGINE_RECHECK_SEC=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1 &
+p4=$!
+wait_for '[ -f "$STATE_DIR/runtime.lock/pid" ]' 20 && ok || bad "runtime switch: no lock"
+wait_for '[ "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" = 1 ]' 30 && ok || bad "runtime switch: PPS not claimed"
+wait_for '[ -f "$STATE_DIR/horae.state" ]' 30 && ok || bad "runtime switch: horae not stopped"
+mkdir -p "$T/no-cvchg-sys"     # /sys/module/cvchg appears while running -> engine becomes kernel
+wait_for '! kill -0 "$p4" 2>/dev/null' 60 && ok || bad "runtime switch: service did not exit"
+wait "$p4" 2>/dev/null; rc=$?
+assert_eq "$rc" 0 "runtime switch exit rc"
+assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "runtime switch released PPS active"
+assert_eq "$(cat "$VT/PPS_CURR/force_val" 2>/dev/null)" 100 "runtime switch restored PPS orig"
+[ ! -f "$STATE_DIR/horae.state" ] && ok || bad "runtime switch left horae.state"
+assert_eq "$(cat "$MOCK_HORAE" 2>/dev/null)" running "runtime switch restored horae"
+[ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "runtime switch left runtime.lock"
+grep -q '引擎切换' "$T/run.log" && ok || bad "runtime switch log missing"
+grep -q 'cvchg=running' "$T/run.log" && ok || bad "runtime switch log should include cvchg state"
+rm -rf "$T/no-cvchg-sys"
+
+# ---- engine gate exit releases same-boot owned forces (crash + reload) ----
+rm -rf "$STATE_DIR"; mkdir -p "$STATE_DIR"
+echo 40000 > "$SYS/class/thermal/thermal_zone1/temp"
+echo 30000 > "$SYS/class/thermal/thermal_zone2/temp"
+printf '0\n' > "$VT/PPS_CURR/force_active"; printf '100\n' > "$VT/PPS_CURR/force_val"
+printf '0\n' > "$VT/COOL_DOWN/force_active"; printf '100\n' > "$VT/COOL_DOWN/force_val"
+echo running > "$MOCK_HORAE"; : > "$MOCK_START_OK"
+p5=$(start_svc)
+wait_for '[ -f "$STATE_DIR/runtime.lock/pid" ]' 20 && ok || bad "gate release: no lock"
+wait_for '[ "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" = 1 ]' 30 && ok || bad "gate release: PPS not claimed"
+wait_for '[ -f "$STATE_DIR/horae.state" ]' 30 && ok || bad "gate release: horae not stopped"
+kill -9 "$p5" 2>/dev/null; wait "$p5" 2>/dev/null
+[ -d "$STATE_DIR/runtime.lock" ] && ok || bad "gate release: expected stale lock after SIGKILL"
+KSU_LATE_LOAD=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+assert_eq "$rc" 0 "gate release exit rc"
+assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "gate release cleared owned active"
+assert_eq "$(cat "$VT/PPS_CURR/force_val" 2>/dev/null)" 100 "gate release restored orig val"
+[ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "gate release left runtime.lock"
+[ ! -f "$STATE_DIR/horae.state" ] && ok || bad "gate release left horae.state"
+assert_eq "$(cat "$MOCK_HORAE" 2>/dev/null)" running "gate release restored horae"
+grep -q '已释放本 boot 遗留所有权' "$T/run.log" && ok || bad "gate release log missing"
+
+# ---- repeated release is safe: second gate release run changes nothing ----
+KSU_LATE_LOAD=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+assert_eq "$rc" 0 "repeated gate release rc"
+assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "repeated release keeps active 0"
+assert_eq "$(cat "$VT/PPS_CURR/force_val" 2>/dev/null)" 100 "repeated release keeps orig val"
+
 echo "service simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

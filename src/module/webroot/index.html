@@ -142,6 +142,7 @@
           线材、温度等保护始终有效。默认值按机型给出，调整前请确认自己了解每一项的含义。
         </p>
         <div id="cv-form" class="form"></div>
+        <p id="cv-warn" class="row-warn" role="status" aria-live="polite" hidden></p>
         <div class="apply-bar">
           <button id="cv-reset" class="ghost" type="button">恢复默认</button>
           <button id="cv-save" class="primary" type="button" disabled>保存</button>
@@ -165,6 +166,11 @@
         <div class="apply-bar">
           <button id="revert" class="danger" type="button" disabled>还原为原厂</button>
         </div>
+        <p class="row-warn" id="revert-hint">
+          内核引擎、越狱、BL 未解锁或状态未知时禁止写 dtbo（包括还原）。
+          要恢复原厂 dtbo：请在已解锁 BL 的 dtbo 引擎环境中用本页「还原为原厂」，
+          或用 fastboot 刷回备份/官方包。仅卸载模块不会还原 dtbo。
+        </p>
       </div>
       <div class="card">
         <h2>运行日志</h2>
@@ -180,7 +186,7 @@
           <dt>名称</dt><dd>Ace6 充电模块（改版）</dd>
           <dt>模块版本</dt><dd id="about-ver">--</dd>
           <dt>obk 版本</dt><dd id="about-obk">--</dd>
-          <dt>分发</dt><dd>免费使用（上游无 LICENSE 文件，版权归原作者）</dd>
+          <dt>分发</dt><dd>免费使用；battery-kit/unthrottle 上游无 LICENSE，cvchg 参考数据为 GPL-2.0-only</dd>
         </dl>
         <div class="repo">
           <span class="repo-url" id="repo-url">https://github.com/yjysy2004/Ace6-ChargeKit</span>
@@ -188,8 +194,9 @@
         </div>
         <p class="hint">
           本模块是 <b>oplus-battery-kit</b> 与 <b>oplus-charge-unthrottle</b> 的
-          <b>PLQ110 改版 / 二次适配</b>，不是原创项目；核心机制归上游作者，
-          未获得上游作者背书。
+          <b>PLQ110 改版 / 二次适配</b>，不是原创项目；核心机制归各上游作者，
+          未获得上游作者背书。另参考 <b>aapplle/op13-cvchg</b>（GPL-2.0-only）
+          作为外部可选内核引擎与参数参考，未并入其代码；详见仓库 NOTICE.md。
         </p>
         <p class="hint">
           本模块完全免费。若你是付费获得的，说明被转卖了，

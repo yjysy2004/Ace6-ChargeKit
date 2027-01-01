@@ -35,6 +35,30 @@ json_flag() { echo "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([a-z]*\).*/\1/p" | hea
 
 # 升级保留运行时数据：只复制旧模块的 unthrottle 配置、voter 所有权状态与旧 .forced，
 # 不改 dtbo。dtbo 引擎与内核引擎两条安装路径都执行，覆盖升级不丢用户设置。
+# v1.1.24 旧默认一次性迁移：仅当标记 $DATA/.ace6_ut_defaults_v1 不存在时执行一次。
+# 标记存在后不再执行；用户之后主动设成 1/0/1 不会被重置。
+# 迁移失败不写标记（下次安装重试）；配置不是旧默认时也写标记（表示已处理）。
+migrate_legacy_defaults_once() {
+    _mk_marker="$DATA/.ace6_ut_defaults_v1"
+    _mk_cfg="$MODPATH/unthrottle/config.conf"
+    [ -f "$_mk_marker" ] && return 0
+    if [ -f "$_mk_cfg" ] && \
+       grep -qx 'SCREEN_RELAX=1' "$_mk_cfg" 2>/dev/null && \
+       grep -qx 'THERMAL_RELAX=0' "$_mk_cfg" 2>/dev/null && \
+       grep -qx 'STOP_HORAE=1' "$_mk_cfg" 2>/dev/null; then
+        if sh "$MODPATH/unthrottle/ui-config.sh" set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0 >/dev/null 2>&1; then
+            ui_print "  已按 v1.1.24 新默认关闭开屏/温控解限（旧默认配置迁移；其他自定义值保留）"
+        else
+            ui_print "  警告：旧默认配置迁移失败，请安装后在 WebUI 关闭开屏/温控解限"
+            return 0
+        fi
+    fi
+    if ! : > "$_mk_marker" 2>/dev/null; then
+        ui_print "  警告：旧默认迁移标记写入失败；下次安装会重新确认（配置不会重复重置）"
+    fi
+    return 0
+}
+
 preserve_runtime_data() {
     # ------------------------------------------------- 升级保留运行时数据 ----
     # 只复制旧模块的 unthrottle 配置/所有权状态/旧 .forced，不改 dtbo；用户配置另存 /data/obk 备份。
@@ -65,17 +89,8 @@ preserve_runtime_data() {
             fi
         fi
     fi
-    # v1.1.24 默认关闭开屏/温控解限；仅当旧配置恰为上一版默认组合时迁移，保留用户其他自定义值
-    if [ -f "$MODPATH/unthrottle/config.conf" ] && \
-       grep -qx 'SCREEN_RELAX=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
-       grep -qx 'THERMAL_RELAX=0' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
-       grep -qx 'STOP_HORAE=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null; then
-        if sh "$MODPATH/unthrottle/ui-config.sh" set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0 >/dev/null 2>&1; then
-            ui_print "  已按 v1.1.24 新默认关闭开屏/温控解限（旧默认配置迁移；其他自定义值保留）"
-        else
-            ui_print "  警告：旧默认配置迁移失败，请安装后在 WebUI 关闭开屏/温控解限"
-        fi
-    fi
+    # v1.1.24 默认关闭开屏/温控解限：一次性迁移（标记存在后不再重跑，见函数说明）
+    migrate_legacy_defaults_once
     # 配置版本迁移（schema 2）：校验、损坏回退安全默认、标记幂等；记录迁移结果
     CFG_VER_FILE="$DATA/unthrottle-config.version"
     CFG_VER_WANT=2
@@ -209,7 +224,8 @@ ui_print "  Ace6 充电模块"
 ui_print "  https://github.com/yjysy2004/Ace6-ChargeKit"
 ui_nl
 ui_print "  改版声明：这是 oplus-battery-kit 与 oplus-charge-unthrottle 的 PLQ110 改版/二次适配，不是原创项目。"
-ui_print "  核心 dtbo/WebUI/obk 与 runtime 机制归上游作者，未获上游背书。"
+ui_print "  参考 aapplle/op13-cvchg（GPL-2.0-only；仅外部内核引擎/参考数据，未并入代码）。"
+ui_print "  核心 dtbo/WebUI/obk 与 runtime 机制归各上游作者，未获上游背书。"
 ui_print "  若你是付费获得的，说明被转卖了，请去上面的地址自行获取。"
 ui_nl
 ui_kv "机型"     "${MODEL:-未知}"

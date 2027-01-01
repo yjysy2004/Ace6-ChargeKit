@@ -233,12 +233,19 @@ bl_detect() {
     return 0
 }
 
-# 只读检测外部内核引擎 cvchg：running（sysfs 存在）| installed（模块有 bin/cvchg 或 bin/ko）| missing
+# 只读检测外部内核引擎 cvchg：
+#   running   /sys/module/cvchg 存在（内核模块已加载；无法确认是否已接管）
+#   installed 模块目录有 bin/cvchg 或 bin/ko，且没有 disable/remove 标记
+#   missing   未安装；或模块目录带 disable/remove 标记（已禁用/待移除，不能算可用内核引擎）
+# 说明：sysfs 存在优先判 running；disable/remove 标记只影响“未加载”的场景，
+# 避免把已禁用/待移除的 cvchg 当成内核引擎，导致 ChargeKit 永久让位且无退出路径。
 cvchg_detect() {
     _ck_cv_sys="${ACE6_CVCHG_SYSFS:-/sys/module/cvchg}"
     _ck_cv_mod="${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg}"
     if [ -e "$_ck_cv_sys" ]; then
         CVCHG_STATE=running
+    elif [ -e "$_ck_cv_mod/disable" ] || [ -e "$_ck_cv_mod/remove" ]; then
+        CVCHG_STATE=missing
     elif [ -e "$_ck_cv_mod/bin/cvchg" ] || [ -e "$_ck_cv_mod/bin/ko" ]; then
         CVCHG_STATE=installed
     else

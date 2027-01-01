@@ -97,6 +97,19 @@ unforce_all >/dev/null 2>&1
 assert_eq "$(fa ALL_CURR)" 0 "unforce_all releases own active"
 assert_eq "$(fv ALL_CURR)" 22 "unforce_all restores own orig"
 
+# repeated release is safe (engine switch / watchdog restart may release twice)
+mkv RPT_CURR 0 77
+set_voter RPT_CURR 8888 0 "" >/dev/null 2>&1
+unforce_all >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "first unforce_all rc"
+assert_eq "$(fa RPT_CURR)" 0 "first release active"
+assert_eq "$(fv RPT_CURR)" 77 "first release restores orig"
+unforce_all >/dev/null 2>&1; rc=$?
+assert_eq "$rc" 0 "second unforce_all rc"
+assert_eq "$(fa RPT_CURR)" 0 "second release keeps active 0"
+assert_eq "$(fv RPT_CURR)" 77 "second release keeps orig"
+voter_owned RPT_CURR; assert_eq "$?" 1 "second release keeps ownership dropped"
+
 # ---- lock ----
 acquire_lock >/dev/null 2>&1; rc=$?
 assert_eq "$rc" 0 "acquire lock"

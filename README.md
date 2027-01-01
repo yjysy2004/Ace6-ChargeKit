@@ -6,17 +6,19 @@
 > [benbaobaoshigemi/oplus-charge-unthrottle](https://github.com/benbaobaoshigemi/oplus-charge-unthrottle)
 > v2.1（基于「石板上回荡的」的 fkhorae v1.0）的 **PLQ110 改版 / 二次适配**。
 > 核心 dtbo 规则引擎、安装/AVB/备份流程、WebUI 和 `obk` 二进制来自 battery-kit；
-> 运行时 voter 剥离来自 unthrottle。作者只做了合并、PLQ110 规则、UI 开关和修复，
+> 运行时 voter 剥离来自 unthrottle。作者只做了合并、PLQ110 规则、UI 开关、双引擎门禁和修复，
 > **不是这些上游代码或思路的原作者**，也未获得上游作者背书。
+> 另参考 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)（GPL-2.0-only）作为**外部可选内核引擎与参考数据**，
+> 未并入其代码；具体许可见 [NOTICE.md](NOTICE.md)。
 
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.3.2-ace6.44`（撤回 v1.3.1 对 Ace6 的 PPS 55W 误改，**恢复 Ace6 全部既有参数**（PD/QC 27W、UFCS 120W、PPS 10.95A）；双引擎环境门禁：BL/越狱/cvchg 自动选择，越狱/锁 BL/未知时禁止写 dtbo 并让位外部 cvchg 内核引擎；host 测试全过；真机未验证）
+- 版本：`v1.4.0-ace6.45`（Ace6 既有参数保持不变；双引擎门禁；审计修复：cvchg 禁用识别、一次性迁移、运行中引擎重检/释放、启动等待上限、恒压读失败保护、恢复原厂 dtbo 指引；补齐三仓库致谢/许可与两上游参数参考表；host 测试全过；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.3.2-ace6.44**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.0-ace6.45**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
-> 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
+> 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
 
 ## 借鉴与致谢
@@ -27,11 +29,14 @@
   - 提供 dtbo 规则引擎、安装/AVB 处理、原厂快照与救砖备份、WebUI、`obk` 工具。
   - 本仓库沿用其 `bin/obk`、规则格式、`profiles/` 结构和大部分启动脚本。
 - **[benbaobaoshigemi/oplus-charge-unthrottle](https://github.com/benbaobaoshigemi/oplus-charge-unthrottle) v2.1（fkhorae 增强版）**
-  - 提供 `/proc/oplus-votable` 运行时投票剥离的实现；本仓库把它的脚本放进 `src/module/unthrottle/`。
+  - 提供 `/proc/oplus-votable` 运行时投票剥离的实现；本仓库把它的脚本改写/扩展后放进 `src/module/unthrottle/`。
   - 该项目基于酷安/社区作者 **「石板上回荡的」的 fkhorae v1.0** 改写。
+- **[aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)（GPL-2.0-only，外部可选内核引擎 + 参考数据）**
+  - **没有并入代码**：本仓库仅把它作为外部内核引擎做检测/让位（`lib/env.sh` 的 `cvchg_detect` 等为独立 shell 实现），未复制其 Rust/C/ko 或二进制。
+  - 参考数据：`docs/device-matrix-cvchg-v2.4.2-reference.md` 收录其 `v2.4.2` 的 59-SKU 历史表（GPL-2.0-only，版权归 aapplle）；保留来源、许可全文（`docs/licenses/GPL-2.0.txt`）与“仅参考、非运行时”说明。
 - 另外感谢一加/OPPO 开源内核与设备树，以及 `OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750` 提供的协议/充电实现参考。
 
-**重要：上游仓库没有附带 LICENSE 文件。** 版权归原作者所有；本仓库只是个人适配与测试，不代表原作者认可或背书。详见 [NOTICE.md](NOTICE.md)；如果原作者要求，请直接下架相关内容。
+**许可提醒：** `oplus-battery-kit` 与 `oplus-charge-unthrottle` 当前**没有 LICENSE 文件**（版权归原作者；本仓库未取得明示再分发许可，若原作者要求会配合下架/调整）；`op13-cvchg` 为 **GPL-2.0-only**，本项目未并入其代码，仅使用其外部引擎接口与上述参考数据（数据保留 GPL 许可）。详见 [NOTICE.md](NOTICE.md)。
 
 ## 本仓库改了什么
 
@@ -48,7 +53,7 @@
   - `THERMAL_RELAX=1`：剥离温控票并启用可调温度上限，默认 45/50°C，最高 48/53°C（battery-kit 档）；可停 horae；
   - 温度上限超过 48/53 会被 `service.sh` 自动夹住。
 - `build.sh` 同时生成模块 ZIP 与完整源码 ZIP（`dist/Ace6-ChargeKit-<version>-source.zip`，git 工作树存在时）。
-- 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 100 项：所有权/温度/配置/锁/卸载停服务/状态写入失败回滚/冲突去重/默认值安全/缺键回退）、`tests/test-service.sh`（service 级 23 项：锁/重复实例/SIGTERM/horae 失败重试/看门狗）、`tests/test-dtbo.sh`（19 项：SHA256/清单绑定/路径穿越/刷新）、`tests/profiles.sha256`（锁定原有充电规则与 `bin/obk`）、`tests/device-check.sh`（只读采集，getprop 路径兜底）和 GitHub Actions CI（静态检查 + 模拟测试 + 构建）。
+- 新增 `build.sh`、`tests/check.sh`、`tests/test-unthrottle.sh`（Host 107 项）、`tests/test-engine.sh`（372 项：引擎/BL/越狱/cvchg/keymint）、`tests/test-service.sh`（66 项）、`tests/test-dtbo.sh`（19 项）、`tests/test-pps.sh`（2 项 + 真机 SKIP）、`tests/profiles.sha256`（已纳入 check 校验）、`tests/device-check.sh` 和 GitHub Actions CI（check + 全部 host 测试 + 构建）。
 
 ## 默认配置
 
@@ -75,15 +80,27 @@
 - **UI 自适应同步**：页面/卡片/仪表/状态格/表单按 `clamp()` 流式缩放，窄屏 380 以下收紧；开关点击热区扩大；键盘 `:focus-visible` 轮廓、触摸设备不显示轮廓；`pre`/日志限制高度滚动；移除弹层背景模糊以减轻 WebView 负担。
 - **功能说明与确认**：功能页开关显示说明文字与“默认关”标签；`fake_temp`、`lock_votes`、`batt_therm`、`ddrc`、`rm_lcf`、`cv_daemon` 开启前二次确认；unthrottle 的 `SCREEN_RELAX`/`THERMAL_RELAX`/`STOP_HORAE` 开启前二次确认；`ENABLE=0` 时给出提示。
 - **2S / 串联标注补齐**：电压/功率/关机电压按 2S 显示并标注估算；电流与容量标注“串联（不×2）”；监控横幅、曲线、电池信息统一；图表按实际像素设置 viewBox，窄屏文字不再被横向压扁。
-- **About 版本**：显示模块 `module.prop` 版本，并单独显示 `obk` 版本；许可证说明改为“免费使用（上游无 LICENSE）”。
+- **About 版本**：显示模块 `module.prop` 版本，并单独显示 `obk` 版本；许可说明分层：battery-kit/unthrottle 上游无 LICENSE，cvchg 为 GPL-2.0-only（未并入代码）。
 - **伪装温度**：`fake_temp_milli_c` 按 °C 输入（20–60°C）并换算毫度，避免误填 36 变成 0.036°C。
 - **安全/稳定性**：`config_defaults` 与发布默认一致（SCREEN_RELAX=0、STOP_HORAE=0）；配置缺失/损坏且无有效快照时 `ENABLE=0` 停止干预；`ui-config get` 返回有效值；`set_voter`/`release_voter` 对 `force_active/force_val` 读取失败不再猜测，更新校验失败回滚原值；`elect` 无法解析类型时拒绝接管；卸载先 TERM 并等待服务退出，再释放所有权；新增 `unthrottle/watchdog.sh` 在服务异常退出时自动重启；`dtbo-guard.sh` 拒绝 `file=` 路径穿越/子路径、校验实际备份与清单绑定、新增 `refresh`；WebUI/安装应用成功后刷新 SHA256 清单。
+
+## 审计修复摘要（v1.4.0）
+
+- cvchg 模块带 `disable`/`remove` 标记且未加载时不再判 `installed`；已加载（sysfs 存在）仍算 running。
+- 旧版 1/0/1 温控默认迁移改为一次性（`/data/obk/.ace6_ut_defaults_v1`），不再每次安装重置用户选择。
+- 运行中每 5 秒重检引擎；一旦转为 kernel/未知，立即释放本 boot 的 voter/horae 并退出；`cv_daemon` 同步停止。
+- 开机等待加 300 秒上限，超时只记日志退出，不写设备状态。
+- 恒压 `cfg get/defaults` 读取失败时保留上次成功值并禁用保存，避免清空用户配置。
+- WebUI `#revert` 禁用时给出原厂 dtbo 恢复指引；11 键（含 `PROPS_SPOOFED`/`BL_SOURCE`）全部显示；恢复原厂 dtbo 步骤见本节与 NOTICE/README 上方。
+- `tests/profiles.sha256` 纳入 `check.sh` 实际校验；修掉恒真断言；未改 Ace6 规则参数。
+- 三仓库致谢/许可已更新：battery-kit、charge-unthrottle（无 LICENSE 文件）；op13-cvchg（GPL-2.0-only，未并入代码，参考数据保留来源与许可全文）。
+- 已知限制：直接以 root 调用 `obk`/`ui-config.sh set` 仍可绕过前端门禁（服务层门禁仍阻止实际强制/写 dtbo）；真机与恢复环境未验收。
 
 ## 多机型策略（2027-01-01）
 
 - 当前运行期**只支持 PLQ110（Ace 6）**；Ace 6 的现行参数（PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A、协议与温度策略等）保持当前设定，不再按“PPS 压回 55W”调整。
 - 其他机型：当前不写入任何规则，维持原厂。以后扩展多机型时，**只允许 QC/PD 与 PPS 55W 两项通用调整，其余全部维持原厂**（不套用 Ace 6 的 UFCS 120W/PPS 10.95A/策略表/温控等参数）。
-- `docs/device-matrix-cvchg-v2.4.2-reference.md` 的 59 SKU 表只作参考，不是运行时数据库。
+- 参考数据（均不参与运行期）：`docs/device-matrix-cvchg-v2.4.2-reference.md`（cvchg 59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”规则。
 
 ## 多环境自动匹配
 
@@ -144,14 +161,14 @@ USB_TEMP_LIMIT=50
 ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝不两条同时写**：
 
 - **dtbo 引擎**（本模块）：battery-kit 规则写入 dtbo，开机由 OPLUS 充电模块读取；unthrottle 运行时剥离策略票作为配套。
-- **内核引擎**（外部 [cvchg](https://github.com/aapplle/op13-cvchg) 模块，GPL-2.0）：不写分区，由 cvchg 在内核侧接管充电控制。ChargeKit **不包含、不合并** cvchg，只做检测与让位；需要时从 cvchg 的 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装。
+- **内核引擎**（外部 [cvchg](https://github.com/aapplle/op13-cvchg) 模块，GPL-2.0-only）：不写分区，由 cvchg 在内核侧接管充电控制。ChargeKit **不包含、不合并** cvchg，只做检测与让位；需要时从 cvchg 的 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装。
 
 ### 只读检测
 
 - **Bootloader（cmdline 权威，属性可能被 resetprop 伪装）**：读 `/proc/cmdline` 的 `oplusboot.verifiedbootstate=`（优先）、`androidboot.verifiedbootstate=`、`androidboot.flash.locked=`、`androidboot.vbmeta.device_state=`，以及 `getprop ro.boot.verifiedbootstate`、`ro.boot.flash.locked`、`ro.boot.vbmeta.device_state`。`oh_my_keymint` 等模块会把 `ro.boot.verifiedbootstate` / `ro.boot.flash.locked`（以及 `vendor.boot.verifiedbootstate`）resetprop 成 green/1，所以 **cmdline 的 vb 状态优先于属性**：
   - cmdline vb=orange（`oplusboot` 优先于 `androidboot`；且 cmdline 没有 `flash.locked=1`、没有 `vbmeta.device_state=locked`）→ `BL_STATE=unlocked`；**即使属性显示 green/1 也判 unlocked**，并标记 `PROPS_SPOOFED=1`；
   - cmdline vb=green，或 cmdline 无 vb 时 `flash.locked=1` / `vbmeta.device_state=locked` → `BL_STATE=locked`（优先于属性 orange）；
-  - cmdline vb=orange 与 cmdline 的 `flash.locked=1` / `vbmeta.device_state=locked` 冲突，或 cmdline vb 为 yellow/red/其他，或 `oplusboot` 与 `androidboot` 不一致 → `BL_STATE=unknown`；
+  - cmdline vb=orange 与 cmdline 的 `flash.locked=1` / `vbmeta.device_state=locked` 冲突，或 cmdline vb 为 yellow/red/其他，或 `oplusboot` 与 `androidboot` 均非 green 且不一致 → `BL_STATE=unknown`；任一为 green 优先判 locked（与实现/测试一致）；
   - cmdline 完全没有 vb 信息时才回退属性逻辑（locked 证据优先；属性 orange 或 `flash.locked=0` 才 unlocked；其余 unknown；cmdline 的 `flash.locked=0` 仍可作辅助解锁证据）；
   - 任何冲突/异常/读不到 → `BL_STATE=unknown`，**unknown 绝不写 dtbo**。
   - `PROPS_SPOOFED`：cmdline 判 unlocked 而属性显示 locked/green（`ro.boot.verifiedbootstate=green`、`ro.boot.flash.locked=1` 或 `ro.boot.vbmeta.device_state=locked`）时为 `1`，否则 `0`。
@@ -230,14 +247,16 @@ BL_SOURCE=cmdline
 
 ### 与 cvchg 的关系与注意
 
-- 机型参考数据：仓库内 [`docs/device-matrix-cvchg-v2.4.2-reference.md`](docs/device-matrix-cvchg-v2.4.2-reference.md) 整理了 cvchg v2.4.2 历史 59 SKU 表（含 PLQ110；GPL-2.0 来源、只作参考，不是运行时数据库；现行 cvchg HEAD 已无静态机型表）。
+- 机型参考数据：
+  - [`docs/device-matrix-cvchg-v2.4.2-reference.md`](docs/device-matrix-cvchg-v2.4.2-reference.md)：cvchg v2.4.2 历史 59 SKU 表（含 PLQ110；GPL-2.0-only 来源、只作参考，不是运行时数据库；现行 cvchg HEAD 已无静态机型表）。
+  - [`docs/device-matrix-battery-kit-reference.md`](docs/device-matrix-battery-kit-reference.md)：battery-kit v1.0.2 的 8 机型/17 设备 ID 参数参考（上游无 LICENSE、未验证，不参与运行期）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”通用规则。Ace 6 当前参数不变。
 
 - cvchg 是外部内核引擎，**不写分区**；本模块只检测与让位，不包含 cvchg 的代码、内核或模块文件。
 - **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：检测到 cvchg（installed 或 running）时本模块即进入内核引擎模式，不写 dtbo、不接管 voter；想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
 - 临时 root（SukiSU LKM 活载）没有开机自启，这个不在本模块处理范围（暂不处理）；临时 root 下本模块只安装、不写 dtbo、不投票。
 - **属性伪装（oh_my_keymint 等）不再误判**：只 resetprop `ro.boot.verifiedbootstate` / `ro.boot.flash.locked` 成 green/1，而 `/proc/cmdline` 仍是 `oplusboot.verifiedbootstate=orange` 时，判 `unlocked` + `PROPS_SPOOFED=1`，继续走 dtbo；只有 cmdline 明确 green/锁定证据才判 `locked`（内核引擎模式）。`vendor.boot.verifiedbootstate` 不参与判定。
 - cmdline 与属性都读不到，或 cmdline 内部冲突（orange + `flash.locked=1` 等）才判 `unknown`，同样不写 dtbo。
-- 安装时的 BL 检测依赖 `getprop` 与 `/proc/cmdline`；若在 recovery 等读不到解锁证据的环境安装，会判 `bl-unknown`：模块照常装好，但本次不会写 dtbo。
+- 安装时的 BL 检测依赖 `getprop` 与 `/proc/cmdline`；读不到 BL 证据会判 `bl-unknown`：模块照常装好但本次不写 dtbo；若连机型也读不到会在机型校验处中止（同样不写 dtbo）。recovery 环境请确认能读到机型/BL 信息，否则建议在 Android 内安装/应用。
 
 ## 工作原理
 
@@ -323,13 +342,13 @@ CI（`.github/workflows/ci.yml`）在 push / PR / 手动触发时执行：`check
 | 模块 zip | 已通过主机侧构建/完整性校验 |
 | 真机 dtbo 写入/回滚 | **尚未验证** |
 | `SCREEN_RELAX` / `THERMAL_RELAX` 运行时行为 | 逻辑已实现，**待真机验证** |
-| 其它 OPLUS 机型 | 规则文件沿用 battery-kit 上游，未在此仓库验证 |
+| 其它 OPLUS 机型 | 当前运行期只支持 PLQ110；其它机型不写规则、维持原厂；以后扩展只允许 QC/PD 与 PPS 55W，其余原厂 |
 
 ## 风险与免责声明
 
 - 修改 dtbo 有变砖风险；写坏后手机内备份取不出来，必须提前拷贝到电脑。
 - 提高充电功率/温度墙会导致发热、电池加速衰减、鼓包、损坏甚至起火。
-- 本仓库与一加/OPPO 无关联，未获认可或授权；上游项目也无 LICENSE，版权归原作者。
+- 本仓库与一加/OPPO 无关联，未获认可或授权；前两个上游项目没有 LICENSE，cvchg 为 GPL-2.0-only（未并入其代码），版权归各原作者。
 - 本仓库按“现状”提供，不附带任何担保；使用风险自担。
 
 ## 目录
@@ -352,7 +371,8 @@ CI（`.github/workflows/ci.yml`）在 push / PR / 手动触发时执行：`check
     └── webroot/
 ```
 
-## 发布方式（2026-12-30 起）
+## 发布方式
 
-- ChargeKit 不再单独发布模块 ZIP；随内核 AnyKernel3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
-- 独立发布工作流已移除；历史 Release 保留作回退记录。
+- ChargeKit 单独发布模块 ZIP（`v*` Release，如 [v1.3.2-ace6.44](https://github.com/yjysy2004/Ace6-ChargeKit/releases/tag/v1.3.2-ace6.44)），并与 Kernel Center 一起出现在统一内核 Release 页。
+- **AnyKernel3 不内嵌模块**（FinaSU 的 AK3 校验拒绝含 `module.prop` 的 ZIP）；刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
+- 历史 Release 保留作回退记录；`v1.3.1-ace6.43`（误把 Ace6 PPS 压回 55W）已删除，由 `v1.3.2-ace6.44` 取代。

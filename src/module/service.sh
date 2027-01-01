@@ -17,12 +17,24 @@ LOG="$DATA/service.log"
 # 安装流程没有走完（中途取消或失败）就什么都不做
 [ -f "$MODDIR/installed" ] || exit 0
 
-until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 5; done
+mkdir -p "$DATA"
+log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
+
+# 等待开机完成：最多 BOOT_WAIT_MAX×5 秒；超时写日志并 exit 0，不永久挂起。
+# 正常开机 boot_completed 很快置 1。
+BOOT_WAIT_MAX=60
+boot_wait=0
+while [ "$(getprop sys.boot_completed)" != "1" ] && [ "$boot_wait" -lt "$BOOT_WAIT_MAX" ]; do
+    boot_wait=$((boot_wait + 1))
+    sleep 5
+done
+if [ "$(getprop sys.boot_completed)" != "1" ]; then
+    log "等待 sys.boot_completed 超时（${BOOT_WAIT_MAX}×5 秒），放弃本次开机启动（不写 dtbo、不启动任何服务）"
+    exit 0
+fi
 sleep 8
 
-mkdir -p "$DATA"
 [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 262144 ] && : > "$LOG"
-log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
 log "Ace6 ChargeKit  https://github.com/yjysy2004/Ace6-ChargeKit  (based on oplus-battery-kit / oplus-charge-unthrottle)"
 
 # 引擎门禁（只读检测）：越狱临时 root / BL 状态 / cvchg。
