@@ -6,7 +6,7 @@
 >
 > 数据状态：旧表全部行标 `cal: true`，但上游文档说明实机基线只有一加 13（PJZ110），故本表在我们这里一律视为 `reference_unverified`。fixture `test_fixture_policy` 与旧表重叠 25 个 SKU 中有 5 个参数冲突（`PJX110`、`PLC110`、`PMB110`、`PMX110`、`PYB110`），不能拿来替换本表。
 >
-> PLQ110（一加 Ace 6）旧表参考值：Qcom / 2S / FV 4560 / pps_clamp 4480 / fsΔ 15 / UFCS 10950 / PPS 5000 / VOOC 120W / OVER_HIGH 510。注意这是我们**原厂 stock** 基线；ChargeKit v1.3.1 起 Ace6 的 PPS 已恢复原厂 55W/5A（不再覆盖 PPS 节点），UFCS 保持 120W；`ufcs120_pps65` 规则 ID 沿用旧名。
+> PLQ110（一加 Ace 6）旧表参考值：Qcom / 2S / FV 4560 / pps_clamp 4480 / fsΔ 15 / UFCS 10950 / PPS 5000 / VOOC 120W / OVER_HIGH 510。注意这是我们**原厂 stock** 基线；本机 ChargeKit `ufcs120_pps65` 已把 PPS 软件上限抬到 10950，且 dtbo 后 `pps_no_ladder_clamp` 约 4510mV，使用本表时不要与 dtbo 后的实时值混淆。
 >
 > 完整 59 行审计底稿与 fixture 冲突明细见本次评估输出目录的 `cvchg-机型数据-可并清单-20270101.md`。
 

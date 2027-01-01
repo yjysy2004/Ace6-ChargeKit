@@ -1,12 +1,3 @@
-# v1.3.1-ace6.43（Ace6 PPS 回原厂 55W）
-
-- 仅改 Ace6 的 `ufcs120_pps65` 规则：移除 PPS 节点覆盖（`oplus_pps_charge` 的 curr_max/strategy/IBAT/timeout 等），PPS 协议标签由 `0x78`（120W）回 `0x37`（55W）；PPS 恢复原厂 55W/5A。
-- UFCS 仍为 120W/10.95A（公开标准，原厂上限本就是 10950mA）；PD/QC 27W 与其它规则不变。其它机型/规则不动。
-- 规则 ID `ufcs120_pps65` 沿用旧名以兼容已有配置；标题/说明改为“UFCS 120W（PPS 保持原厂 55W）”。
-- 双引擎门禁与 WebUI 同 v1.3.0；版本 v1.3.1-ace6.43（versionCode 46）。Host 测试与 CI 通过；真机未验证。
-
----
-
 # v1.3.0-ace6.42（双引擎环境门禁）
 
 - **BL / 越狱 / cvchg 只读检测**：`/proc/cmdline` 的 verifiedbootstate 优先于 `getprop`（`oh_my_keymint` 等 resetprop 伪装不会误伤）；`PROPS_SPOOFED`/`BL_SOURCE` 记录伪装与来源；任何冲突/未知都不写 dtbo。

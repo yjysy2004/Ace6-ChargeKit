@@ -9,12 +9,12 @@
 > 运行时 voter 剥离来自 unthrottle。作者只做了合并、PLQ110 规则、UI 开关和修复，
 > **不是这些上游代码或思路的原作者**，也未获得上游作者背书。
 
-一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 原厂 55W + 运行时策略票剥离**。
+一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.3.1-ace6.43`（PPS 回原厂 55W/5A、UFCS 保持 120W；双引擎环境门禁：BL/越狱/cvchg 自动选择，越狱/锁 BL/未知时禁止写 dtbo 并让位外部 cvchg 内核引擎；WebUI 同步门禁；host 测试全过；真机未验证）
+- 版本：`v1.3.0-ace6.42`（双引擎环境门禁：BL/越狱/cvchg 自动选择，越狱/锁 BL/未知时禁止写 dtbo 并让位外部 cvchg 内核引擎；WebUI 同步门禁；host 测试 test-engine 342 项；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.3.1-ace6.43**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.3.0-ace6.42**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -38,7 +38,7 @@
 - 重命名为 `Ace6 ChargeKit`，模块 ID：`ace6_charge_kit`，作者：`yjysy2004`。
 - 在 PLQ110 规则中新增、并在默认配置中启用：
   - `pdqc_27w`：PD/QC 输入上限 3A（9V 下约 27W）；
-  - `ufcs120_pps65`（ID 沿用旧名）：UFCS 上限 10.95A（11V 下约 120W，公开标准），UFCS CP 输入上限 10.95A；**PPS 保持原厂 55W/5A**（v1.3.1 起不再覆盖 PPS 节点，协议标签回 `0x02 0x37`）。
+  - `ufcs120_pps65`：UFCS 上限 10.95A（11V 下约 120W），PPS 软件上限 10.95A（v1.1.25；实际受 APDO/CP/CPA/温控限制），PPS 协议标签 120W，CP 输入上限 10.95A。
 - **删除**了 battery-kit 上游的 `chg_boost`（UFCS 150W/14.6A、PPS 6.5A、CP 13.7A）档，避免误开和字段冲突。
 - 把 battery-kit 原本强制开启的 `rm_lcf`（移除 LCF）与 `ddrc`（深放解除）改成可选、默认关闭，保留原厂截止/放电保护。
 - 合并 unthrottle 运行时：
@@ -55,7 +55,7 @@
 | 项目 | 默认 | 说明 |
 |---|---|---|
 | `pdqc_27w` | 开 | PD/QC 3A；`input-power-mw=27000`；CPA 协议表 PD/QC=27W |
-| `ufcs120_pps65` | 开 | UFCS 120W 上限、UFCS CP 10.95A；**PPS 保持原厂 55W**；不改满电电压/温控（ID 沿用旧名） |
+| `ufcs120_pps65` | 开 | UFCS 120W 上限、PPS 10.95A、CP 10.95A；不改满电电压/温控 |
 | `chg_boost` | 已删除 | 不存在 150W/14.6A / 13.7A CP 路径 |
 | `rm_lcf` | 关 | 保留原厂 LCF |
 | `ddrc` | 关 | 保留原厂深放截止 |
@@ -66,7 +66,7 @@
 | `STOP_HORAE` | 0 | v1.1.24 默认 0，不停止 horae；仅 THERMAL_RELAX=1 且设 1 时生效 |
 | unthrottle 温度兜底 | 关闭时 48/53°C；开启时按 BATT/USB 设置（最高 48/53°C） | **始终生效**，不会因关闭温控解限而失效 |
 
-> v1.1.25–v1.3.0 曾把 PPS 标签抬到 120W/10.95A；**v1.3.1 起 PPS 恢复原厂 55W/5A（标签 `0x02 0x37`）**，不再写 PPS 节点。UFCS 仍为 120W（`0x78`）；10.95A 请求受适配器 APDO、CP、CPA、温控与原厂 11V clamp 限制。
+> v1.1.25 起 PPS 协议标签为 120（0x78），软件入口 10.95A；实际请求仍受适配器 APDO、CP 输入、CPA 功率与温度/IBAT 保护限制（11V 上限由出厂 DTSI `target_vbus_mv=11000` + 驱动 clamp 保证）。
 > UFCS 三方实际功率还取决于适配器 APDO；普通三方 UFCS 头通常只有 44W。
 
 ## v1.2.3-ace6.41 变更摘要
