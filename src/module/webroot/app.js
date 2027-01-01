@@ -804,6 +804,41 @@ function renderEngine() {
   b.hidden = true;
 }
 
+/* 门禁视觉：灰掉开关、行标「门禁禁用」、功能页顶部常显原因。
+   只靠 opacity 的绿色开关很容易被看成“可点”，所以再加文字和整行样式。 */
+function syncGateTag(sw, gated) {
+  const row = sw && sw.parentElement;
+  if (!row || !row.classList) return;
+  row.classList.toggle('is-gated', !!gated);
+  let tag = null;
+  for (let i = 0; i < row.children.length; i++) {
+    if (row.children[i].classList && row.children[i].classList.contains('gate-tag')) { tag = row.children[i]; break; }
+  }
+  if (gated) {
+    if (!tag) {
+      tag = el('span', 'gate-tag', '门禁禁用');
+      row.insertBefore(tag, sw);
+    }
+    if (sw) sw.title = '引擎门禁：' + engineShortBlock() + '（点不动是门禁生效）';
+  } else {
+    if (tag && tag.parentNode) tag.parentNode.removeChild(tag);
+    if (sw) sw.removeAttribute('title');
+  }
+}
+
+function syncFeaturesGateNote() {
+  const n = $('#features-gate');
+  if (!n) return;
+  if (engineAllowsWrite() || !S.engine) { n.hidden = true; n.textContent = ''; return; }
+  const e = S.engine;
+  let why;
+  if (!e.ok) why = '引擎状态读取失败';
+  else if (e.ENGINE === 'kernel') why = '内核引擎接管' + (engineCvchgMissing() ? '（cvchg 未安装）' : '（cvchg 已接管）');
+  else why = '当前不允许写 dtbo（' + engineReasonText(e) + '）';
+  n.textContent = '引擎门禁：' + why + '。本页开关、应用、温度与恒压保存已禁用；点不动是门禁生效，不是页面卡死。完整原因见顶部引擎状态，可点「重新检测」。';
+  n.hidden = false;
+}
+
 function syncUtGateNote() {
   const box = $('#ut-list');
   if (!box) return;
@@ -825,6 +860,8 @@ function applyEngineGate() {
   if (cvSave) cvSave.disabled = !allow;
   $$('#dtbo-list .sw').concat($$('#rt-list .sw')).forEach((sw) => {
     sw.disabled = !allow || sw.dataset.locked === '1';
+    syncGateTag(sw, !allow);
+    if (!allow) sw.title = '引擎门禁：' + engineShortBlock() + '（点不动是门禁生效）';
   });
   const utSave = $('#ut-save');
   if (utSave) utSave.disabled = !allow;
@@ -834,8 +871,10 @@ function applyEngineGate() {
   });
   $$('#ut-list .sw').forEach((sw) => {
     sw.disabled = !allow || sw.dataset.busy === '1';
+    syncGateTag(sw, !allow);
   });
   syncUtGateNote();
+  syncFeaturesGateNote();
   syncCvGate();       /* 恒压配置/默认值没读成功时保持禁用；不覆盖引擎门禁结果 */
   if (S.sectionsLoaded) updateApplyBar();
   else if (!allow) {
@@ -1026,7 +1065,7 @@ function renderUnthrottle() {
   if (u) { u.value = S.ut.USB_TEMP_LIMIT || '50'; u.disabled = !allow; }
   const save = $('#ut-save');
   if (save) save.disabled = !allow;
-  syncUtGateNote();
+  applyEngineGate();
 }
 
 async function loadUnthrottle() {
@@ -1151,8 +1190,8 @@ function updateApplyBar() {
   const n = S.sections.filter(needWrite).length;
   const allow = engineAllowsWrite();
   $('#apply').disabled = n === 0 || !allow;
-  if (n === 0) $('#dirty-hint').textContent = '分区内容与设定一致';
-  else if (!allow) $('#dirty-hint').textContent = '有 ' + n + ' 项待写入 · ' + engineShortBlock() + '，已禁用';
+  if (!allow) $('#dirty-hint').textContent = '引擎门禁 · ' + engineShortBlock() + ' · 已禁用写入';
+  else if (n === 0) $('#dirty-hint').textContent = '分区内容与设定一致';
   else $('#dirty-hint').textContent = '有 ' + n + ' 项待写入分区';
 }
 
@@ -1162,6 +1201,7 @@ function renderSections() {
   S.sections.forEach((s) => {
     (s.runtime ? r : d).appendChild(sectionRow(s));
   });
+  applyEngineGate();
 }
 
 async function loadSections() {
@@ -1303,6 +1343,11 @@ function cvCfgReady() {
 }
 
 function cvGateMsg() {
+  if (!engineAllowsWrite()) {
+    if (!S.engine) return '正在检测引擎状态，暂时禁止保存恒压。';
+    if (!S.engine.ok) return '引擎状态读取失败，已禁止保存恒压；请重新检测。';
+    return '引擎门禁：' + engineShortBlock() + '，已禁止保存恒压。';
+  }
   if (!S.cfgTried || cvCfgReady()) return '';
   if (!S.cfgLoaded && !S.defLoaded) return '恒压配置与默认值读取失败，已禁止保存；请点右上角「刷新」重试。';
   if (!S.cfgLoaded) return '恒压配置读取失败，已禁止保存；请点右上角「刷新」重试。';
