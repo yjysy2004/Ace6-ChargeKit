@@ -17,7 +17,7 @@ STAGE="$(mktemp -d)"
 SRC_STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE" "$SRC_STAGE"' EXIT
 cp -a "$MOD/." "$STAGE/"
-chmod 0755 "$STAGE/bin/obk" "$STAGE/customize.sh" "$STAGE/service.sh" \
+chmod 0755 "$STAGE/bin/obk" "$STAGE/bin/engine-status.sh" "$STAGE/customize.sh" "$STAGE/service.sh" \
     "$STAGE/uninstall.sh" "$STAGE/unthrottle/service.sh" \
     "$STAGE/unthrottle/watchdog.sh" "$STAGE/unthrottle/action.sh" \
     "$STAGE/unthrottle/uninstall.sh"

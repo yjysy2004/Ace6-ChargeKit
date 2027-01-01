@@ -148,6 +148,49 @@ assert 'refresh)' in guard and 'manifest_binds' in guard and '*..*' in guard
 assert 'dtbo-guard.sh" refresh' in custom
 assert 'PENDING_N' in custom and '跳过写入（不重复刷分区）' in custom
 assert 'unthrottle 退出 rc=' in (mod / "unthrottle/watchdog.sh").read_text()
+# 双引擎与环境门禁（v1.3.0 草案）
+envsh = (mod / "lib/env.sh").read_text()
+for key in ("ENGINE=", "ENGINE_REASON=", "BL_STATE=", "VB_STATE=", "FLASH_LOCKED=",
+            "JAILBREAK=", "CVCHG_STATE=", "KERNEL_ENGINE=", "DTBO_WRITE_ALLOWED=",
+            "PROPS_SPOOFED=", "BL_SOURCE="):
+    assert key in envsh, f"env.sh missing output key {key}"
+for token in ("ACE6_CMDLINE_FILE", "ACE6_GETPROP", "ACE6_CVCHG_MODULE_DIR", "ACE6_CVCHG_SYSFS",
+              "ro.boot.flash.locked", "ro.boot.verifiedbootstate", "ro.boot.vbmeta.device_state",
+              "androidboot.flash.locked", "androidboot.verifiedbootstate",
+              "oplusboot.verifiedbootstate", "androidboot.vbmeta.device_state"):
+    assert token in envsh, f"env.sh missing {token}"
+assert 'engine_select' in envsh and 'bl_detect' in envsh and 'cvchg_detect' in envsh and 'engine_env' in envsh
+assert 'PROPS_SPOOFED=1' in envsh, "cmdline-authoritative unlock must flag spoofed props"
+assert 'BL_SOURCE=cmdline' in envsh and 'BL_SOURCE=props' in envsh and 'BL_SOURCE=none' in envsh
+assert 'cmdline' in envsh and 'oplusboot.verifiedbootstate' in envsh
+assert 'jailbreak_mode' not in custom, "customize must not abort on jailbreak; engine gate handles it"
+assert 'engine_select' in custom and 'engine.env' in custom and 'ENGINE" != "dtbo"' in custom
+assert 'preserve_runtime_data' in custom and 'finish_install' in custom
+assert '请先安装 cvchg' in custom and '不会写 dtbo' in custom
+assert '检测到 KSU 越狱模式' not in custom and '检测到 KSU 越狱模式' not in msvc
+assert '. "$MODDIR/lib/env.sh"' in msvc and 'engine_select' in msvc and 'engine.env' in msvc
+assert 'ENGINE" != "dtbo"' in msvc and '不写 dtbo' in msvc and '内核引擎' in msvc and 'engine_reason_cn' in msvc
+assert 'ROOTMOD/lib/env.sh' in svc and 'engine_select' in svc and '不写 voter' in svc and 'ENGINE" != "dtbo"' in svc
+eng = (mod / "bin/engine-status.sh").read_text()
+assert '../lib/env.sh' in eng and 'engine_select' in eng and 'engine_env' in eng
+# WebUI full write gate (v1.3.0)
+assert 'bin/engine-status.sh' in app
+assert 'engineAllowsWrite' in app and "e.ENGINE === 'dtbo'" in app and "e.DTBO_WRITE_ALLOWED === '1'" in app
+assert 'id="engine-banner"' in html and 'id="engine-line"' in html and 'id="engine-recheck"' in html
+assert '未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）' in app
+assert '充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle' in app
+assert '引擎状态读取失败' in app
+assert 'loadEngine(true)' in app and 'applyEngineGate' in app and 'syncUtGateNote' in app
+assert '.engine-line' in css and '.engine-banner' in css and '.engine-gate-note' in css
+assert "engineDenyWrite('功能切换')" in app and "engineDenyWrite('恒压参数保存')" in app
+assert "engineDenyWrite('运行时解限')" in app and "engineDenyWrite('dtbo 写入')" in app
+assert "refuseEngineAction('无法还原 dtbo', 'revert')" in app
+assert '不写 dtbo（包括还原）' in app and '如需还原，请按文档/快速启动方式处理' in app
+assert '不写 dtbo（包括「应用并重启」与「还原为原厂」）' in app
+assert 'sw.dataset.locked' in app and "$$('#dtbo-list .sw').concat($$('#rt-list .sw'))" in app
+assert 'revert.disabled = !allow' in app and 'cvSave.disabled = !allow' in app
+assert 'id="cv-save"' in html and 'id="rt-list"' in html and 'id="dtbo-list"' in html
+assert re.search(r'id="cv-save"[^>]*disabled', html) and re.search(r'id="revert"[^>]*disabled', html)
 print("rule/switch assertions: ok")
 PY
 
@@ -160,8 +203,32 @@ grep -q 'env.conf' "$MOD/customize.sh" || fail "customize env.conf"
 grep -q 'DTBO_ENV' "$MOD/customize.sh" || fail "customize dtbo env"
 grep -q '环境刷新' "$MOD/service.sh" || fail "service env refresh"
 grep -q '不支持的机型' "$MOD/customize.sh" || fail "customize model guard"
-grep -q '检测到 KSU 越狱模式' "$MOD/customize.sh" || fail "customize jailbreak guard"
-grep -q '检测到 KSU 越狱模式' "$MOD/service.sh" || fail "service jailbreak guard"
+grep -q 'engine_select' "$MOD/lib/env.sh" || fail "env engine_select"
+grep -q 'engine_env' "$MOD/lib/env.sh" || fail "env engine_env"
+grep -q 'ACE6_CMDLINE_FILE' "$MOD/lib/env.sh" || fail "env cmdline override"
+grep -q 'ACE6_CVCHG_MODULE_DIR' "$MOD/lib/env.sh" || fail "env cvchg module override"
+grep -q 'ACE6_CVCHG_SYSFS' "$MOD/lib/env.sh" || fail "env cvchg sysfs override"
+grep -q 'PROPS_SPOOFED' "$MOD/lib/env.sh" || fail "env PROPS_SPOOFED"
+grep -q 'BL_SOURCE' "$MOD/lib/env.sh" || fail "env BL_SOURCE"
+grep -q 'PROPS_SPOOFED' "$ROOT/tests/test-engine.sh" || fail "test-engine spoof case"
+grep -q 'keymint' "$ROOT/tests/test-engine.sh" || fail "test-engine keymint case"
+grep -q 'engine_select' "$MOD/customize.sh" || fail "customize engine gate"
+grep -q 'ENGINE" != "dtbo"' "$MOD/customize.sh" || fail "customize engine branch"
+grep -q 'engine.env' "$MOD/customize.sh" || fail "customize engine.env"
+grep -q '请先安装 cvchg' "$MOD/customize.sh" || fail "customize cvchg hint"
+grep -q '不会写 dtbo' "$MOD/customize.sh" || fail "customize no-dtbo notice"
+! grep -q '检测到 KSU 越狱模式' "$MOD/customize.sh" || fail "customize must not abort on jailbreak"
+grep -q 'engine_select' "$MOD/service.sh" || fail "service engine gate"
+grep -q 'engine.env' "$MOD/service.sh" || fail "service engine.env"
+grep -q '不写 dtbo' "$MOD/service.sh" || fail "service no-dtbo log"
+grep -q '内核引擎' "$MOD/service.sh" || fail "service kernel-engine log"
+! grep -q '检测到 KSU 越狱模式' "$MOD/service.sh" || fail "service must use engine gate, not early jailbreak exit"
+grep -q 'engine_select' "$MOD/unthrottle/service.sh" || fail "unthrottle engine gate"
+grep -q '不写 voter' "$MOD/unthrottle/service.sh" || fail "unthrottle no-voter log"
+[ -f "$MOD/bin/engine-status.sh" ] || fail "engine-status.sh missing"
+grep -q 'engine_env' "$MOD/bin/engine-status.sh" || fail "engine-status uses engine_env"
+grep -q 'bin/engine-status.sh' "$ROOT/build.sh" || fail "build chmod engine-status.sh"
+[ -f "$ROOT/tests/test-engine.sh" ] || fail "tests/test-engine.sh missing"
 sh -c '
     . "$1/lib/env.sh"
     [ "$(rule_for_model PLQ110 "$2")" = PLQ110 ] || exit 1

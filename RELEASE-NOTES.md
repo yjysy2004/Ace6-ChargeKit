@@ -1,3 +1,14 @@
+# v1.3.0-ace6.42（双引擎环境门禁）
+
+- **BL / 越狱 / cvchg 只读检测**：`/proc/cmdline` 的 verifiedbootstate 优先于 `getprop`（`oh_my_keymint` 等 resetprop 伪装不会误伤）；`PROPS_SPOOFED`/`BL_SOURCE` 记录伪装与来源；任何冲突/未知都不写 dtbo。
+- **AUTO 引擎**：越狱临时 root、BL 锁定或未知、检测到外部 cvchg → `ENGINE=kernel`（ChargeKit 不写 dtbo、不启动 unthrottle/cv_daemon，由 cvchg 接管）；BL 明确解锁且无 cvchg → `ENGINE=dtbo`（原流程）。
+- **硬门禁**：安装、开机服务、unthrottle、WebUI 的「应用并重启」「还原为原厂」、功能/运行时开关、恒压保存、unthrottle 写操作全部被同一引擎门禁覆盖；内核引擎模式下安装仍完成但不写 dtbo。
+- **WebUI**：引擎状态行/横幅（读取失败也保守禁用）；cvchg 缺失提示；`bin/engine-status.sh` 11 键只读状态。
+- 单测：`test-engine` 342 项；`test-service` 35 项；`test-unthrottle` 100 项；`test-dtbo` 19 项；`test-pps` 2 项（真机 SKIP）；`check.sh` 全过。真机未验证。
+- 版本 v1.3.0-ace6.42（versionCode 45）。
+
+---
+
 # v1.2.3-ace6.41（安装更新跳过重复 DTBO 写入）
 
 - 安装阶段先查 `prof list` 的 `pending`：dtbo 实际内容已与当前配置一致时跳过 `prof apply`，只更新模块/配置并打印“跳过写入”，不再每次更新都重刷分区；有差异或分区不可读时仍正常应用。

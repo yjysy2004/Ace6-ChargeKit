@@ -24,8 +24,23 @@ mkdir -p "$DATA"
 [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 262144 ] && : > "$LOG"
 log() { echo "[$(date '+%F %T')] $*" >> "$LOG"; }
 log "Ace6 ChargeKit  https://github.com/yjysy2004/Ace6-ChargeKit  (based on oplus-battery-kit / oplus-charge-unthrottle)"
-if [ "${KSU_LATE_LOAD:-}" = "1" ] || [ "${KSU_RUNTIME_MODE:-}" = "late-load" ] || [ "${KSU_RUNTIME_MODE:-}" = "late_load" ]; then
-    log "检测到 KSU 越狱模式（LKM late-load），跳过模块服务；本模块会写 dtbo，不允许在越狱模式运行"
+
+# 引擎门禁（只读检测）：越狱临时 root / BL 状态 / cvchg。
+# 非 dtbo 引擎时不写 dtbo、不启动 unthrottle/watchdog/cv_daemon、不改 module.prop，也不做环境刷新；
+# 此时内核引擎 cvchg 自行运行。详见 README「双引擎与环境门禁」。
+if [ ! -f "$MODDIR/lib/env.sh" ]; then
+    log "引擎门禁：缺少 lib/env.sh，无法确认引擎；为安全不写 dtbo、不启动任何服务，跳过"
+    exit 0
+fi
+. "$MODDIR/lib/env.sh"
+engine_select
+if [ "$ENGINE" != "dtbo" ]; then
+    engine_env > "$DATA/engine.env" 2>/dev/null || true
+    if [ "$KERNEL_ENGINE" = "cvchg" ]; then
+        log "引擎门禁：原因=$(engine_reason_cn)，内核引擎=cvchg（${CVCHG_STATE}）；本模块不写 dtbo、不启动 unthrottle/守护，跳过服务，由 cvchg 自行运行"
+    else
+        log "引擎门禁：原因=$(engine_reason_cn)，内核引擎=cvchg 缺失（未检测到）；本模块不写 dtbo、不启动 unthrottle/守护，跳过服务；请先安装 cvchg"
+    fi
     exit 0
 fi
 
@@ -35,7 +50,6 @@ O="$OBK --profiles $PROF --root $DATA"
 
 # 开机刷新环境：刷了不同 kernel/dtbo 后不必重装模块；只更新 env.conf，不写分区。
 if [ -f "$MODDIR/lib/env.sh" ]; then
-    . "$MODDIR/lib/env.sh"
     KERNEL_REL="$(uname -r 2>/dev/null)"
     KERNEL_ENV="$(kernel_env "$KERNEL_REL")"
     SLOT="$(getprop ro.boot.slot_suffix 2>/dev/null)"

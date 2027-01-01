@@ -12,9 +12,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.2.3-ace6.41`（UI 自适应同步 + 默认值/配置缺失安全兜底 + 卸载停服务 + 看门狗 + DTBO 校验绑定与清单刷新 + 2S/串联标注补齐 + 安装更新时 DTBO 已一致则跳过重复写入；真机未验证）
+- 版本：`v1.3.0-ace6.42`（双引擎环境门禁：BL/越狱/cvchg 自动选择，越狱/锁 BL/未知时禁止写 dtbo 并让位外部 cvchg 内核引擎；WebUI 同步门禁；host 测试 test-engine 342 项；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.2.3-ace6.41**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.3.0-ace6.42**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -133,6 +133,104 @@ USB_TEMP_LIMIT=50
 - 旧版 `.forced` 升级时归档到 `state/archive/`，不自动清系统 force 值。
 - 修改温度或功率上限会显著增加发热与电池负荷，风险自担。
 
+## 双引擎与环境门禁（v1.3.0）
+
+ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝不两条同时写**：
+
+- **dtbo 引擎**（本模块）：battery-kit 规则写入 dtbo，开机由 OPLUS 充电模块读取；unthrottle 运行时剥离策略票作为配套。
+- **内核引擎**（外部 [cvchg](https://github.com/aapplle/op13-cvchg) 模块，GPL-2.0）：不写分区，由 cvchg 在内核侧接管充电控制。ChargeKit **不包含、不合并** cvchg，只做检测与让位；需要时从 cvchg 的 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装。
+
+### 只读检测
+
+- **Bootloader（cmdline 权威，属性可能被 resetprop 伪装）**：读 `/proc/cmdline` 的 `oplusboot.verifiedbootstate=`（优先）、`androidboot.verifiedbootstate=`、`androidboot.flash.locked=`、`androidboot.vbmeta.device_state=`，以及 `getprop ro.boot.verifiedbootstate`、`ro.boot.flash.locked`、`ro.boot.vbmeta.device_state`。`oh_my_keymint` 等模块会把 `ro.boot.verifiedbootstate` / `ro.boot.flash.locked`（以及 `vendor.boot.verifiedbootstate`）resetprop 成 green/1，所以 **cmdline 的 vb 状态优先于属性**：
+  - cmdline vb=orange（`oplusboot` 优先于 `androidboot`；且 cmdline 没有 `flash.locked=1`、没有 `vbmeta.device_state=locked`）→ `BL_STATE=unlocked`；**即使属性显示 green/1 也判 unlocked**，并标记 `PROPS_SPOOFED=1`；
+  - cmdline vb=green，或 cmdline 无 vb 时 `flash.locked=1` / `vbmeta.device_state=locked` → `BL_STATE=locked`（优先于属性 orange）；
+  - cmdline vb=orange 与 cmdline 的 `flash.locked=1` / `vbmeta.device_state=locked` 冲突，或 cmdline vb 为 yellow/red/其他，或 `oplusboot` 与 `androidboot` 不一致 → `BL_STATE=unknown`；
+  - cmdline 完全没有 vb 信息时才回退属性逻辑（locked 证据优先；属性 orange 或 `flash.locked=0` 才 unlocked；其余 unknown；cmdline 的 `flash.locked=0` 仍可作辅助解锁证据）；
+  - 任何冲突/异常/读不到 → `BL_STATE=unknown`，**unknown 绝不写 dtbo**。
+  - `PROPS_SPOOFED`：cmdline 判 unlocked 而属性显示 locked/green（`ro.boot.verifiedbootstate=green`、`ro.boot.flash.locked=1` 或 `ro.boot.vbmeta.device_state=locked`）时为 `1`，否则 `0`。
+  - `BL_SOURCE`：最终判定走的是 `cmdline`、`props` 还是 `none`（完全没有信息）。
+  - `VB_STATE` 输出有效 vb 状态（cmdline vb 优先，没有 cmdline vb 时用属性；冲突为 unknown）；`FLASH_LOCKED` 输出**有效** lock 状态，与 `BL_STATE` 对齐（unlocked=0、locked=1、unknown=unknown），不是原始属性值。属性被伪装的迹象看 `PROPS_SPOOFED`。
+- **越狱临时 root**：`KSU_LATE_LOAD=1` 或 `KSU_RUNTIME_MODE=late-load|late_load|jailbreak`（KSU 系 LKM late-load）。`JAILBREAK=1/0` 只看这些标志，不用 BL 状态反推。
+- **cvchg**：`/sys/module/cvchg` 存在 → `CVCHG_STATE=running`；`/data/adb/modules/cvchg/bin/cvchg` 或 `bin/ko` 存在 → `installed`；否则 `missing`。
+  - 测试/排障可用 `ACE6_CMDLINE_FILE`、`ACE6_GETPROP`、`ACE6_CVCHG_MODULE_DIR`、`ACE6_CVCHG_SYSFS` 覆盖数据源；默认值就是真机路径。
+
+### 自动选择（AUTO）规则
+
+按顺序命中第一条：
+
+| 顺序 | 条件 | ENGINE | ENGINE_REASON | 说明 |
+|---|---|---|---|---|
+| 1 | 越狱临时 root | `kernel` | `jailbreak` | 临时 root 下绝不写 dtbo |
+| 2 | `BL_STATE=locked` | `kernel` | `bl-locked` | cmdline 显示 green 或 cmdline 锁定证据 |
+| 3 | `BL_STATE=unknown` | `kernel` | `bl-unknown` | 读不到/冲突，保守禁写 dtbo |
+| 4 | 检测到 cvchg（installed 或 running） | `kernel` | `cvchg-present` | 装了 cvchg 就让它接管，避免抢 voter |
+| 5 | 以上都不是（BL 明确解锁且无 cvchg） | `dtbo` | `bl-unlocked` | 走本模块原有 dtbo 流程 |
+
+附带变量：
+
+- `KERNEL_ENGINE=cvchg`（cvchg running/installed）或 `missing`；
+- `DTBO_WRITE_ALLOWED=1` 仅在 `ENGINE=dtbo` 时为 1，否则为 0；
+- `JAILBREAK=0/1` 仅表示越狱标志（BL locked 不会让它变成 1）；
+- `PROPS_SPOOFED=0/1`：cmdline 判 unlocked 但属性显示 locked/green（keymint/resetprop 伪装）；
+- `BL_SOURCE=cmdline|props|none`：本次 BL 判定主要以哪一侧为准。
+
+### ENGINE != dtbo 时的行为
+
+- **安装（customize.sh）**：计算引擎并写入 `/data/obk/engine.env`；不写 dtbo、不做 dtbo 环境校验、不进入「推荐/逐项/仅安装」问答；**安装仍会完成**（`installed` 标记、文件权限、unthrottle 配置与状态保留/迁移照常）。会输出原因、当前引擎、是否检测到 cvchg，以及「ChargeKit 不会写 dtbo」；`cvchg` 缺失时提示先安装 cvchg，不中断安装。
+- **开机（service.sh）**：写 `/data/obk/engine.env`，写一行日志说明原因与内核引擎状态后 `exit 0`；不写 dtbo、不启动 unthrottle/watchdog/cv_daemon、不改 `module.prop`、不做环境刷新。
+- **unthrottle（unthrottle/service.sh）**：启动后先检查引擎；`ENGINE != dtbo` 时写一行日志并 `exit 0`，不写任何 voter（watchdog 看到 0 会停止）。
+- 引擎判定每次安装/开机都会重新计算：之后若 BL 解锁且没有 cvchg/越狱，开机服务会回到 dtbo 路径；但 `ENGINE != dtbo` 期间完成的安装不会自动补写 dtbo，需要重启后在 WebUI 点应用（或重新安装）。
+
+### 查看引擎状态
+
+只读脚本，不写任何文件，总是 exit 0：
+
+```sh
+sh /data/adb/modules/ace6_charge_kit/bin/engine-status.sh
+```
+
+真机 BL 已解锁、无 cvchg 时类似：
+
+```text
+ENGINE=dtbo
+ENGINE_REASON=bl-unlocked
+BL_STATE=unlocked
+VB_STATE=orange
+FLASH_LOCKED=0
+JAILBREAK=0
+CVCHG_STATE=missing
+KERNEL_ENGINE=missing
+DTBO_WRITE_ALLOWED=1
+PROPS_SPOOFED=0
+BL_SOURCE=cmdline
+```
+
+同一台机器装了 `oh_my_keymint` 后（属性被 resetprop 成 `ro.boot.verifiedbootstate=green`、`ro.boot.flash.locked=1`，cmdline 仍是 `oplusboot.verifiedbootstate=orange`）输出会变成：
+
+```text
+ENGINE=dtbo
+ENGINE_REASON=bl-unlocked
+BL_STATE=unlocked
+VB_STATE=orange
+FLASH_LOCKED=0
+PROPS_SPOOFED=1
+BL_SOURCE=cmdline
+```
+
+判定仍走 dtbo；`PROPS_SPOOFED=1` 只是提示属性被伪装，不影响 `ENGINE`。
+
+安装与开机也会把同一份内容写到 `/data/obk/engine.env`，可直接 `cat`。
+
+### 与 cvchg 的关系与注意
+
+- cvchg 是外部内核引擎，**不写分区**；本模块只检测与让位，不包含 cvchg 的代码、内核或模块文件。
+- **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：检测到 cvchg（installed 或 running）时本模块即进入内核引擎模式，不写 dtbo、不接管 voter；想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
+- 临时 root（SukiSU LKM 活载）没有开机自启，这个不在本模块处理范围（暂不处理）；临时 root 下本模块只安装、不写 dtbo、不投票。
+- **属性伪装（oh_my_keymint 等）不再误判**：只 resetprop `ro.boot.verifiedbootstate` / `ro.boot.flash.locked` 成 green/1，而 `/proc/cmdline` 仍是 `oplusboot.verifiedbootstate=orange` 时，判 `unlocked` + `PROPS_SPOOFED=1`，继续走 dtbo；只有 cmdline 明确 green/锁定证据才判 `locked`（内核引擎模式）。`vendor.boot.verifiedbootstate` 不参与判定。
+- cmdline 与属性都读不到，或 cmdline 内部冲突（orange + `flash.locked=1` 等）才判 `unknown`，同样不写 dtbo。
+- 安装时的 BL 检测依赖 `getprop` 与 `/proc/cmdline`；若在 recovery 等读不到解锁证据的环境安装，会判 `bl-unknown`：模块照常装好，但本次不会写 dtbo。
+
 ## 工作原理
 
 - **DTBO（静态）**：`pdqc_27w` 与 `ufcs120_pps65` 通过 battery-kit 的规则引擎写入 dtbo 分区，开机由 OPLUS 充电模块读取。此过程需要写 dtbo，属于分区级修改，**不是 NoMount 挂载**。
@@ -198,16 +296,16 @@ bash build.sh
 ## 测试与兼容性
 
 ```bash
-bash tests/check.sh     # 主机侧：shell 语法、规则解析、默认项、包结构
-sh tests/device-check.sh # 设备侧只读兼容性检查（需在手机上运行）
+bash tests/check.sh     # 主机侧：shell 语法、规则解析、默认项、包结构、WebUI 门禁静态断言
+sh tests/test-engine.sh # 主机侧：BL/越狱/cvchg 检测与引擎选择（fake getprop + keymint 伪装用例）
+sh tests/test-unthrottle.sh # voter 所有权/温度/配置/锁 host 测试
+sh tests/test-service.sh    # service 级锁/看门狗/门禁测试
+sh tests/test-dtbo.sh       # DTBO 备份 SHA256/还原 guard 测试
+sh tests/test-pps.sh        # PPS 静态/解析（真机项 SKIP）
+sh tests/device-check.sh    # 设备侧只读兼容性检查（需在手机上运行）
 ```
 
-CI（`.github/workflows/ci.yml`）在 push / PR / 手动触发时执行：
-
-1. 安装 `qemu-user-static` 与 `zip`；
-2. 运行 `tests/check.sh`（aarch64 `obk` 经 qemu 解析 PLQ110 规则）；
-3. 运行 `build.sh`；
-4. 上传构建产物。
+CI（`.github/workflows/ci.yml`）在 push / PR / 手动触发时执行：`check.sh`、`test-unthrottle.sh`、`test-engine.sh`、`test-service.sh`、`test-pps.sh`、`test-dtbo.sh`，随后 `build.sh` 并上传产物。
 
 **兼容性现状：**
 

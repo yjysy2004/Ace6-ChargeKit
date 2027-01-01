@@ -33,6 +33,89 @@ show() {
 sec_flag() { $O --json prof list 2>/dev/null | tr '{' '\n' | sed -n "s/.*\"id\":\"$1\".*\"$2\":\([a-z]*\).*/\1/p"; }
 json_flag() { echo "$1" | sed -n "s/.*\"$2\": *\"\{0,1\}\([a-z]*\).*/\1/p" | head -n 1; }
 
+# 升级保留运行时数据：只复制旧模块的 unthrottle 配置、voter 所有权状态与旧 .forced，
+# 不改 dtbo。dtbo 引擎与内核引擎两条安装路径都执行，覆盖升级不丢用户设置。
+preserve_runtime_data() {
+    # ------------------------------------------------- 升级保留运行时数据 ----
+    # 只复制旧模块的 unthrottle 配置/所有权状态/旧 .forced，不改 dtbo；用户配置另存 /data/obk 备份。
+    OLD_MODULE=/data/adb/modules/ace6_charge_kit
+    RUNTIME_BACKUP="$DATA/unthrottle-config.conf"
+    # 保留安装包内置安全默认，配置损坏/迁移失败时回退
+    cp -f "$MODPATH/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf.default" 2>/dev/null || true
+    if [ "$OLD_MODULE" != "$MODPATH" ]; then
+        if [ -f "$OLD_MODULE/unthrottle/config.conf" ]; then
+            cp -f "$OLD_MODULE/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已保留旧版 unthrottle 配置"
+        elif [ -f "$RUNTIME_BACKUP" ]; then
+            cp -f "$RUNTIME_BACKUP" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已从 /data/obk 备份恢复 unthrottle 配置"
+        fi
+        if [ -d "$OLD_MODULE/unthrottle/state" ]; then
+            mkdir -p "$MODPATH/unthrottle/state" 2>/dev/null
+            if cp -a "$OLD_MODULE/unthrottle/state/." "$MODPATH/unthrottle/state/" 2>/dev/null; then
+                rm -rf "$MODPATH/unthrottle/state/runtime.lock" 2>/dev/null
+                ui_print "  已保留旧版 voter 所有权状态（启动时校验）"
+            else
+                ui_print "  警告：旧版 voter 状态保留失败，请检查旧模块/存储空间"
+            fi
+        fi
+        if [ -f "$OLD_MODULE/unthrottle/.forced" ]; then
+            if cp -f "$OLD_MODULE/unthrottle/.forced" "$MODPATH/unthrottle/.forced" 2>/dev/null; then
+                ui_print "  已保留旧版 .forced（仅归档，不清系统 force）"
+            else
+                ui_print "  警告：旧版 .forced 保留失败，请检查旧模块/存储空间"
+            fi
+        fi
+    fi
+    # v1.1.24 默认关闭开屏/温控解限；仅当旧配置恰为上一版默认组合时迁移，保留用户其他自定义值
+    if [ -f "$MODPATH/unthrottle/config.conf" ] && \
+       grep -qx 'SCREEN_RELAX=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
+       grep -qx 'THERMAL_RELAX=0' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
+       grep -qx 'STOP_HORAE=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null; then
+        if sh "$MODPATH/unthrottle/ui-config.sh" set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0 >/dev/null 2>&1; then
+            ui_print "  已按 v1.1.24 新默认关闭开屏/温控解限（旧默认配置迁移；其他自定义值保留）"
+        else
+            ui_print "  警告：旧默认配置迁移失败，请安装后在 WebUI 关闭开屏/温控解限"
+        fi
+    fi
+    # 配置版本迁移（schema 2）：校验、损坏回退安全默认、标记幂等；记录迁移结果
+    CFG_VER_FILE="$DATA/unthrottle-config.version"
+    CFG_VER_WANT=2
+    CFG_VER_CUR=$(cat "$CFG_VER_FILE" 2>/dev/null || echo 0)
+    CFG_SAFE="$MODPATH/unthrottle/config.conf.default"
+    CFG_MIG_LOG="$DATA/config-migration.log"
+    if ! sh "$MODPATH/unthrottle/ui-config.sh" validate >/dev/null 2>&1; then
+        cp -f "$MODPATH/unthrottle/config.conf" "$DATA/unthrottle-config.invalid-$(date +%Y%m%d-%H%M%S).conf" 2>/dev/null || true
+        if [ -f "$CFG_SAFE" ]; then
+            cp -f "$CFG_SAFE" "$MODPATH/unthrottle/config.conf" 2>/dev/null
+            ui_print "  配置校验失败：已回退安全默认，旧配置另存 /data/obk"
+            echo "$(date '+%Y-%m-%d %H:%M:%S') schema=$CFG_VER_WANT from=$CFG_VER_CUR invalid config -> safe default" >> "$CFG_MIG_LOG" 2>/dev/null
+        else
+            ui_print "  警告：配置校验失败且无安全默认；请安装后检查 unthrottle/config.conf"
+            echo "$(date '+%Y-%m-%d %H:%M:%S') schema=$CFG_VER_WANT from=$CFG_VER_CUR invalid config, no default" >> "$CFG_MIG_LOG" 2>/dev/null
+        fi
+    fi
+    if [ "$CFG_VER_CUR" != "$CFG_VER_WANT" ]; then
+        if printf '%s\n' "$CFG_VER_WANT" > "$CFG_VER_FILE" 2>/dev/null; then
+            ui_print "  配置迁移完成（schema $CFG_VER_CUR -> $CFG_VER_WANT；保留用户设置）"
+            echo "$(date '+%Y-%m-%d %H:%M:%S') schema $CFG_VER_CUR -> $CFG_VER_WANT ok" >> "$CFG_MIG_LOG" 2>/dev/null
+        else
+            ui_print "  警告：配置版本标记写入失败；下次安装会重试，配置保持已校验状态"
+            echo "$(date '+%Y-%m-%d %H:%M:%S') schema $CFG_VER_CUR -> $CFG_VER_WANT marker write failed" >> "$CFG_MIG_LOG" 2>/dev/null
+        fi
+    fi
+    if ! cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null; then
+        ui_print "  警告：unthrottle 配置备份到 /data/obk 失败"
+    fi
+}
+
+# 安装收尾：权限、module.prop 备份与 installed 标记（开机脚本据此确认安装流程走完）。
+finish_install() {
+    rm -f "$DATA/last.out" "$DATA/apply.out"
+    cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.bak" 2>/dev/null
+    set_perm_recursive "$MODPATH" 0 0 0755 0644
+    set_perm "$OBK" 0 0 0755
+    : > "$MODPATH/installed"      # 开机脚本据此确认安装流程走完了
+}
+
 # ------------------------------------------------------------- 机型 -----
 MODEL="$(getprop ro.product.vendor.name)"
 [ -n "$MODEL" ] || MODEL="$(getprop ro.product.name)"
@@ -53,10 +136,50 @@ DTBO_ENV="$(dtbo_env "$ENTRIES")"
 RULE="$(rule_for_model "$MODEL" "$PROF/devices.map")"
 [ -n "$RULE" ] || abort_clean "不支持的机型 ${MODEL:-未知}；本模块仅支持一加 Ace 6 (PLQ110)。"
 [ -f "$PROF/$RULE.rule" ] || abort_clean "缺少规则文件 $RULE.rule"
-if jailbreak_mode; then
-    abort_clean "检测到 KSU 越狱模式（LKM late-load / 临时 root）；本模块会写入 dtbo，禁止在越狱模式下刷入。请使用正常内核 root 环境。"
+
+# ------------------------------------------------------ 引擎门禁 --------
+# 只读检测：越狱临时 root / BL 状态 / cvchg；非 dtbo 引擎绝不写 dtbo。
+engine_select
+engine_env > "$DATA/engine.env" 2>/dev/null || true
+
+if [ "$ENGINE" != "dtbo" ]; then
+    # 非 dtbo 引擎：跳过 dtbo 环境校验、安装方式问答与 dtbo 写入；
+    # 仍完成模块安装与升级数据保留（便于后续更新/管理）。
+    ui_nl
+    ui_print "  Ace6 充电模块 · 内核引擎模式"
+    ui_kv "机型"     "${MODEL:-未知}"
+    ui_kv "内核"     "${KERNEL_REL:-未知} (${KERNEL_ENV:-unknown})"
+    ui_kv "引擎"     "${ENGINE}  ·  ${ENGINE_REASON}（$(engine_reason_cn)）"
+    ui_kv "BL 状态"  "${BL_STATE}  ·  vb=${VB_STATE}  ·  flash.locked=${FLASH_LOCKED}"
+    ui_kv "cvchg"    "${CVCHG_STATE}"
+    ui_nl
+    case "$ENGINE_REASON" in
+        jailbreak)     ui_print "  原因：越狱临时 root（LKM late-load）下写 dtbo 不安全。" ;;
+        bl-locked)     ui_print "  原因：Bootloader 显示已锁定，禁止写 dtbo。" ;;
+        bl-unknown)    ui_print "  原因：Bootloader 状态未知（cmdline 冲突/异常，或读不到）；按保守策略禁止写 dtbo。" ;;
+        cvchg-present) ui_print "  原因：检测到 cvchg 内核引擎（${CVCHG_STATE}）；装了 cvchg 就让它接管，避免同时抢 voter。" ;;
+        *)             ui_print "  原因：${ENGINE_REASON:-未知}。" ;;
+    esac
+    if [ "$KERNEL_ENGINE" = "cvchg" ]; then
+        ui_print "  内核引擎：cvchg 已就绪（${CVCHG_STATE}），充电控制交给它。"
+    else
+        ui_print "  内核引擎：缺少 cvchg（未检测到安装或运行）。"
+        ui_print "  请先安装 cvchg 内核引擎；本模块仍会完成安装，但本次不写 dtbo。"
+    fi
+    ui_print "  ChargeKit 本次不会写 dtbo，也不会启动 unthrottle 投票剥离；"
+    ui_print "  安装方式选择（推荐/逐项/仅安装）已跳过。"
+    ui_print "  引擎状态已写入 $DATA/engine.env"
+    ui_nl
+    preserve_runtime_data
+    finish_install
+    ui_br
+    ui_print "  安装完成（内核引擎模式；dtbo 未改动）"
+    ui_br
+    ui_nl
+    exit 0
 fi
 
+# ------------------------------------------------------ dtbo 引擎路径 ----
 ENV="edition"
 if [ "$RULE" = "PLQ110" ]; then
     ENV="$(match_env "$KERNEL_ENV" "$DTBO_ENV")"
@@ -77,75 +200,9 @@ printf 'ENV=%s\nKERNEL=%s\nKERNEL_ENV=%s\nDTBO_ENV=%s\nDTBO_ENTRIES=%s\nMODEL=%s
 
 O="$OBK --profiles $PROF --root $DATA --device $RULE"
 
-# ------------------------------------------------- 升级保留运行时数据 ----
-# 只复制旧模块的 unthrottle 配置/所有权状态/旧 .forced，不改 dtbo；用户配置另存 /data/obk 备份。
-OLD_MODULE=/data/adb/modules/ace6_charge_kit
-RUNTIME_BACKUP="$DATA/unthrottle-config.conf"
-# 保留安装包内置安全默认，配置损坏/迁移失败时回退
-cp -f "$MODPATH/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf.default" 2>/dev/null || true
-if [ "$OLD_MODULE" != "$MODPATH" ]; then
-    if [ -f "$OLD_MODULE/unthrottle/config.conf" ]; then
-        cp -f "$OLD_MODULE/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已保留旧版 unthrottle 配置"
-    elif [ -f "$RUNTIME_BACKUP" ]; then
-        cp -f "$RUNTIME_BACKUP" "$MODPATH/unthrottle/config.conf" 2>/dev/null && ui_print "  已从 /data/obk 备份恢复 unthrottle 配置"
-    fi
-    if [ -d "$OLD_MODULE/unthrottle/state" ]; then
-        mkdir -p "$MODPATH/unthrottle/state" 2>/dev/null
-        if cp -a "$OLD_MODULE/unthrottle/state/." "$MODPATH/unthrottle/state/" 2>/dev/null; then
-            rm -rf "$MODPATH/unthrottle/state/runtime.lock" 2>/dev/null
-            ui_print "  已保留旧版 voter 所有权状态（启动时校验）"
-        else
-            ui_print "  警告：旧版 voter 状态保留失败，请检查旧模块/存储空间"
-        fi
-    fi
-    if [ -f "$OLD_MODULE/unthrottle/.forced" ]; then
-        if cp -f "$OLD_MODULE/unthrottle/.forced" "$MODPATH/unthrottle/.forced" 2>/dev/null; then
-            ui_print "  已保留旧版 .forced（仅归档，不清系统 force）"
-        else
-            ui_print "  警告：旧版 .forced 保留失败，请检查旧模块/存储空间"
-        fi
-    fi
-fi
-# v1.1.24 默认关闭开屏/温控解限；仅当旧配置恰为上一版默认组合时迁移，保留用户其他自定义值
-if [ -f "$MODPATH/unthrottle/config.conf" ] && \
-   grep -qx 'SCREEN_RELAX=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
-   grep -qx 'THERMAL_RELAX=0' "$MODPATH/unthrottle/config.conf" 2>/dev/null && \
-   grep -qx 'STOP_HORAE=1' "$MODPATH/unthrottle/config.conf" 2>/dev/null; then
-    if sh "$MODPATH/unthrottle/ui-config.sh" set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0 >/dev/null 2>&1; then
-        ui_print "  已按 v1.1.24 新默认关闭开屏/温控解限（旧默认配置迁移；其他自定义值保留）"
-    else
-        ui_print "  警告：旧默认配置迁移失败，请安装后在 WebUI 关闭开屏/温控解限"
-    fi
-fi
-# 配置版本迁移（schema 2）：校验、损坏回退安全默认、标记幂等；记录迁移结果
-CFG_VER_FILE="$DATA/unthrottle-config.version"
-CFG_VER_WANT=2
-CFG_VER_CUR=$(cat "$CFG_VER_FILE" 2>/dev/null || echo 0)
-CFG_SAFE="$MODPATH/unthrottle/config.conf.default"
-CFG_MIG_LOG="$DATA/config-migration.log"
-if ! sh "$MODPATH/unthrottle/ui-config.sh" validate >/dev/null 2>&1; then
-    cp -f "$MODPATH/unthrottle/config.conf" "$DATA/unthrottle-config.invalid-$(date +%Y%m%d-%H%M%S).conf" 2>/dev/null || true
-    if [ -f "$CFG_SAFE" ]; then
-        cp -f "$CFG_SAFE" "$MODPATH/unthrottle/config.conf" 2>/dev/null
-        ui_print "  配置校验失败：已回退安全默认，旧配置另存 /data/obk"
-        echo "$(date '+%Y-%m-%d %H:%M:%S') schema=$CFG_VER_WANT from=$CFG_VER_CUR invalid config -> safe default" >> "$CFG_MIG_LOG" 2>/dev/null
-    else
-        ui_print "  警告：配置校验失败且无安全默认；请安装后检查 unthrottle/config.conf"
-        echo "$(date '+%Y-%m-%d %H:%M:%S') schema=$CFG_VER_WANT from=$CFG_VER_CUR invalid config, no default" >> "$CFG_MIG_LOG" 2>/dev/null
-    fi
-fi
-if [ "$CFG_VER_CUR" != "$CFG_VER_WANT" ]; then
-    if printf '%s\n' "$CFG_VER_WANT" > "$CFG_VER_FILE" 2>/dev/null; then
-        ui_print "  配置迁移完成（schema $CFG_VER_CUR -> $CFG_VER_WANT；保留用户设置）"
-        echo "$(date '+%Y-%m-%d %H:%M:%S') schema $CFG_VER_CUR -> $CFG_VER_WANT ok" >> "$CFG_MIG_LOG" 2>/dev/null
-    else
-        ui_print "  警告：配置版本标记写入失败；下次安装会重试，配置保持已校验状态"
-        echo "$(date '+%Y-%m-%d %H:%M:%S') schema $CFG_VER_CUR -> $CFG_VER_WANT marker write failed" >> "$CFG_MIG_LOG" 2>/dev/null
-    fi
-fi
-if ! cp -f "$MODPATH/unthrottle/config.conf" "$RUNTIME_BACKUP" 2>/dev/null; then
-    ui_print "  警告：unthrottle 配置备份到 /data/obk 失败"
-fi
+
+# 覆盖升级保留运行时数据（只复制 unthrottle 配置/状态与旧 .forced，不碰 dtbo）
+preserve_runtime_data
 
 ui_nl
 ui_print "  Ace6 充电模块"
@@ -356,11 +413,7 @@ if [ "$apply_needed" -eq 1 ]; then
 fi
 
 # --------------------------------------------------------- 收尾 ---------
-rm -f "$DATA/last.out" "$DATA/apply.out"
-cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.bak" 2>/dev/null
-set_perm_recursive "$MODPATH" 0 0 0755 0644
-set_perm "$OBK" 0 0 0755
-: > "$MODPATH/installed"      # 开机脚本据此确认安装流程走完了
+finish_install
 
 ui_br
 ui_print "  安装完成"

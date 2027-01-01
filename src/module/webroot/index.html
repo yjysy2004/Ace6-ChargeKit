@@ -22,6 +22,14 @@
     </div>
   </header>
 
+  <!-- 双引擎/环境门禁：状态读取失败或非 DTBO 引擎时不提供写入口 -->
+  <div id="engine-banner" class="banner engine-banner" role="status" aria-live="polite" hidden></div>
+  <div class="engine-line" id="engine-line" aria-live="polite">
+    <span class="engine-dot" aria-hidden="true"></span>
+    <span class="engine-text" id="engine-text">引擎状态读取中…</span>
+    <button id="engine-recheck" class="ghost round engine-recheck" type="button">重新检测</button>
+  </div>
+
   <nav class="tabs" role="tablist">
     <button class="tab is-on" data-view="monitor" type="button">监控</button>
     <button class="tab" data-view="features" type="button">功能</button>
@@ -110,13 +118,13 @@
         <div id="ut-list" class="switch-list"></div>
         <div class="form" id="ut-temp">
           <label>电池温度上限<em>35–48°C</em></label>
-          <input id="ut-batt" type="number" min="35" max="48" step="1" inputmode="numeric">
+          <input id="ut-batt" type="number" min="35" max="48" step="1" inputmode="numeric" disabled>
           <label>尾插温度上限<em>35–53°C</em></label>
-          <input id="ut-usb" type="number" min="35" max="53" step="1" inputmode="numeric">
+          <input id="ut-usb" type="number" min="35" max="53" step="1" inputmode="numeric" disabled>
         </div>
         <div class="apply-bar">
           <span class="hint">温控解限关闭时兜底固定 48/53°C；开启时按设置上限（最高 48/53°C）。</span>
-          <button id="ut-save" class="primary" type="button">保存温度上限</button>
+          <button id="ut-save" class="primary" type="button" disabled>保存温度上限</button>
         </div>
         <p class="hint">
           “解除开屏限流”去掉亮屏/系统策略票，不再剥 COOL_DOWN；关闭“温控解限”时保持原厂温控并按最高 48/53°C 兜底。
@@ -136,7 +144,7 @@
         <div id="cv-form" class="form"></div>
         <div class="apply-bar">
           <button id="cv-reset" class="ghost" type="button">恢复默认</button>
-          <button id="cv-save" class="primary" type="button">保存</button>
+          <button id="cv-save" class="primary" type="button" disabled>保存</button>
         </div>
       </div>
       <div class="card">
@@ -155,7 +163,7 @@
         <h2>原厂快照</h2>
         <dl class="kv" id="snap"></dl>
         <div class="apply-bar">
-          <button id="revert" class="danger" type="button">还原为原厂</button>
+          <button id="revert" class="danger" type="button" disabled>还原为原厂</button>
         </div>
       </div>
       <div class="card">

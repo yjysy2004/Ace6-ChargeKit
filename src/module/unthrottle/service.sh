@@ -8,6 +8,19 @@ CONF=$MODDIR/config.conf
 
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 5; done
 
+# 引擎门禁：只有 dtbo 引擎才接管 voter。越狱临时 root / BL 锁定或未知 / 检测到 cvchg 时
+# 不写 voter，直接 exit 0（watchdog 见 rc=0 会停止，不再拉起）。详见 README「双引擎与环境门禁」。
+if [ ! -f "$ROOTMOD/lib/env.sh" ]; then
+    log "引擎门禁：缺少 $ROOTMOD/lib/env.sh，无法确认引擎；不写 voter，退出"
+    exit 0
+fi
+. "$ROOTMOD/lib/env.sh"
+engine_select
+if [ "$ENGINE" != "dtbo" ]; then
+    log "引擎门禁：原因=$(engine_reason_cn)，引擎=${ENGINE}，内核引擎=${KERNEL_ENGINE}（cvchg=${CVCHG_STATE}）；本模块不写 voter，退出"
+    exit 0
+fi
+
 n=0
 while [ ! -d "$VT/COOL_DOWN" ] && [ "$n" -lt 60 ]; do
     sleep 2

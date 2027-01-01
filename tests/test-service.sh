@@ -13,16 +13,22 @@ export ACE6_VT="$VT" ACE6_STATE_DIR="$STATE_DIR" ACE6_SYS="$SYS" ACE6_LOG="$T/ru
 export MOCK_HORAE="$T/horae"
 export MOCK_START_OK="$T/start_ok"
 mkdir -p "$SVC/unthrottle" "$VT" "$SYS/class/power_supply/usb" "$SYS/class/power_supply/battery" "$SYS/class/thermal/thermal_zone1" "$SYS/class/thermal/thermal_zone2" "$T/bin"
+mkdir -p "$SVC/lib"
 cp "$ROOT/src/module/unthrottle/service.sh" "$SVC/unthrottle/service.sh"
 cp "$ROOT/src/module/unthrottle/common.sh" "$SVC/unthrottle/common.sh"
 cp "$ROOT/src/module/unthrottle/config.conf" "$SVC/unthrottle/config.conf"
+cp "$ROOT/src/module/lib/env.sh" "$SVC/lib/env.sh"
 sed -i 's/^THERMAL_RELAX=.*/THERMAL_RELAX=1/; s/^SCREEN_RELAX=.*/SCREEN_RELAX=1/; s/^STOP_HORAE=.*/STOP_HORAE=1/' "$SVC/unthrottle/config.conf"
+# engine gate fixture: unlocked BL like the real device (prop + cmdline), no cvchg
+printf 'androidboot.verifiedbootstate=orange\n' > "$T/cmdline"
+export ACE6_CMDLINE_FILE="$T/cmdline" ACE6_CVCHG_MODULE_DIR="$T/no-cvchg-mod" ACE6_CVCHG_SYSFS="$T/no-cvchg-sys"
 
 cat > "$T/bin/getprop" <<'ST'
 #!/bin/sh
 case "$1" in
     sys.boot_completed) echo 1 ;;
     init.svc.horae) cat "$MOCK_HORAE" 2>/dev/null || echo stopped ;;
+    ro.boot.verifiedbootstate) echo orange ;;
     *) echo ;;
 esac
 ST
@@ -142,6 +148,32 @@ WD_COUNT2="$T/wd_count2"; export WD_COUNT2; rm -f "$WD_COUNT2"; : > "$WD/remove"
 ACE6_WATCHDOG_RETRY=0 sh "$WD/unthrottle/watchdog.sh" >/dev/null 2>&1
 [ ! -f "$WD_COUNT2" ] && ok || bad "watchdog ran while module disabled"
 rm -f "$WD/remove"
+
+# ---- engine gate: non-dtbo engine exits 0 before lock/voter/horae handling ----
+rm -rf "$STATE_DIR"; mkdir -p "$STATE_DIR"
+printf '0\n' > "$VT/PPS_CURR/force_active"
+printf '100\n' > "$VT/PPS_CURR/force_val"
+printf '0\n' > "$VT/COOL_DOWN/force_active"
+printf '100\n' > "$VT/COOL_DOWN/force_val"
+echo running > "$MOCK_HORAE"
+KSU_LATE_LOAD=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+assert_eq "$rc" 0 "engine gate jailbreak exit rc"
+[ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "engine gate acquired lock under jailbreak"
+assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "engine gate left PPS force_active untouched"
+assert_eq "$(cat "$VT/PPS_CURR/force_val" 2>/dev/null)" 100 "engine gate left PPS force_val untouched"
+assert_eq "$(cat "$VT/COOL_DOWN/force_active" 2>/dev/null)" 0 "engine gate left COOL_DOWN force_active untouched"
+assert_eq "$(cat "$MOCK_HORAE" 2>/dev/null)" running "engine gate must not stop horae"
+grep -q '引擎门禁' "$T/run.log" && ok || bad "engine gate log missing"
+grep -q '不写 voter' "$T/run.log" && ok || bad "engine gate log should mention no voter write"
+
+# cvchg installed -> engine=kernel/cvchg-present, still exits before touching voters
+mkdir -p "$T/cvchg/bin"
+: > "$T/cvchg/bin/cvchg"
+ACE6_CVCHG_MODULE_DIR="$T/cvchg" sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+assert_eq "$rc" 0 "engine gate cvchg exit rc"
+[ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "engine gate acquired lock with cvchg installed"
+assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "cvchg gate left PPS force_active untouched"
+grep -q '内核引擎=cvchg' "$T/run.log" && ok || bad "cvchg gate log should name cvchg kernel engine"
 
 echo "service simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

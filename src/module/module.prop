@@ -1,6 +1,6 @@
 id=ace6_charge_kit
 name=Ace6 充电模块
-version=v1.2.3-ace6.41
-versionCode=44
+version=v1.3.0-ace6.42
+versionCode=45
 author=yjysy2004
-description=Ace6 充电模块（改版，COUI 自适应界面）：PD/QC 27W + UFCS 120W + PPS 10.95A；自动匹配原厂/R2/uwu 充电栈；voter 所有权、温度异常保护、原子配置；默认关闭开屏/温控解限；实时监控与运行日志；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle
+description=Ace6 充电模块：PD/QC 27W + UFCS 120W + PPS 10.95A；双引擎环境门禁（BL/越狱/cvchg 自动选择，越狱或 BL 锁定时不写 dtbo）；voter 所有权、温度异常保护、原子配置；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle

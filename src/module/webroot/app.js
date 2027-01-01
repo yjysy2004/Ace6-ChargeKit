@@ -8,6 +8,7 @@ const OBK  = MOD + '/bin/obk --profiles ' + MOD + '/profiles --root /data/obk';
 const POLL = 2000;
 const KEEP = 150;
 const CELL_SERIES = 2; /* Ace 6: 2S 双电芯；obk vbat 是单电芯，current 是串联电流 */
+const ENGINE_TTL = 30000; /* 引擎状态最短重读间隔（ms），刷新/操作前会强制重读 */
 
 /* ------------------------------------------------------------ 执行层 -- */
 
@@ -139,6 +140,9 @@ const S = {
   series: { input: [], power: [], current: [], voltage: [], temp: [] },
   chartKey: 'power',
   timer: null,
+  engine: null,        /* engine-status.sh 解析结果；ok=false 表示读取失败或输出无效 */
+  engineAt: 0,         /* 上次引擎状态读取时间戳 */
+  sectionsLoaded: false,
 };
 
 /* ------------------------------------------------------------ 监控 ---- */
@@ -473,6 +477,287 @@ function drawChart() {
   svg.appendChild(u);
 }
 
+/* ------------------------------------------------------------ 引擎门禁 -- */
+
+/* 后端 bin/engine-status.sh 的契约：每行 KEY=VALUE。只认这些键，其余输出忽略；
+   读取失败、输出为空或拿不到合法的 ENGINE 时一律按不可写处理。 */
+const ENGINE_KEYS = [
+  'ENGINE', 'ENGINE_REASON', 'BL_STATE', 'VB_STATE', 'FLASH_LOCKED',
+  'JAILBREAK', 'CVCHG_STATE', 'KERNEL_ENGINE', 'DTBO_WRITE_ALLOWED',
+];
+const ENGINE_REASON_ZH = {
+  'bl-unlocked': 'BL 已解锁',
+  'jailbreak': '越狱/临时 root',
+  'bl-locked': 'BL 锁定/假回锁',
+  'bl-unknown': 'BL 状态未知',
+  'cvchg-present': '检测到 cvchg 内核引擎',
+};
+const BL_ZH = { unlocked: '已解锁', locked: '已锁定', unknown: '未知' };
+const VB_ZH = { green: '绿色', orange: '橙色', yellow: '黄色', red: '红色', unknown: '未知' };
+const CVCHG_ZH = { running: '运行中', installed: '已安装', missing: '未安装' };
+/* 门禁生效时一并挡住的写入口（横幅/提示文案共用） */
+const ENGINE_LOCKED_ACTIONS = '「应用并重启」、「还原为原厂」、功能开关（DTBO/运行时）、运行时解限写入与恒压参数保存';
+
+let engineReq = null;
+
+function parseEngineStatus(r) {
+  if (!r || r.code !== 0) return null;
+  const text = String(r.stdout || '');
+  const out = {};
+  const take = (k, v) => {
+    if (ENGINE_KEYS.indexOf(k) < 0) return;
+    if (v === undefined || v === null) return;
+    const s = String(v).trim();
+    if (!s) return;
+    out[k] = s.slice(0, 64);
+  };
+  text.split(/\r?\n/).forEach((line) => {
+    const s = line.trim();
+    if (!s || s.charAt(0) === '#') return;
+    const i = s.indexOf('=');
+    if (i <= 0) return;
+    take(s.slice(0, i).trim(), s.slice(i + 1));
+  });
+  /* 容错：若后端改为单层 JSON 输出，也能读出同一组键；KEY=VALUE 仍是首选契约 */
+  if (out.ENGINE === undefined) {
+    const t = text.trim();
+    if (t.charAt(0) === '{') {
+      try {
+        const j = JSON.parse(t);
+        if (j && typeof j === 'object' && !Array.isArray(j)) {
+          Object.keys(j).forEach((k) => take(k, j[k]));
+        }
+      } catch (e) { /* 不是合法 JSON，按读取失败处理 */ }
+    }
+  }
+  if (out.ENGINE !== 'dtbo' && out.ENGINE !== 'kernel') return null;
+  out.ok = true;
+  return out;
+}
+
+function engineAllowsWrite() {
+  const e = S.engine;
+  return !!(e && e.ok && e.ENGINE === 'dtbo' && e.DTBO_WRITE_ALLOWED === '1');
+}
+
+function engineCvchgMissing() {
+  const e = S.engine;
+  if (!e || !e.ok) return false;
+  return e.CVCHG_STATE === 'missing' || e.KERNEL_ENGINE === 'missing';
+}
+
+function engineReasonText(e) {
+  const r = String((e && e.ENGINE_REASON) || '');
+  if (!r) return '未给出原因';
+  return ENGINE_REASON_ZH[r] || r;
+}
+
+function cvchgText(e) {
+  if (e && CVCHG_ZH[e.CVCHG_STATE]) return CVCHG_ZH[e.CVCHG_STATE];
+  if (e && e.KERNEL_ENGINE === 'missing') return '未安装';
+  if (e && e.KERNEL_ENGINE === 'cvchg') return '已安装';
+  return '状态未知';
+}
+
+function engineEnvText(e) {
+  const parts = [];
+  if (e && e.BL_STATE) parts.push('BL ' + (BL_ZH[e.BL_STATE] || e.BL_STATE));
+  if (e && e.VB_STATE) parts.push('VB ' + (VB_ZH[e.VB_STATE] || e.VB_STATE));
+  if (e && e.FLASH_LOCKED === '1') parts.push('flash 已锁');
+  if (e && e.JAILBREAK === '1') parts.push('已越狱');
+  return parts.join(' · ');
+}
+
+function engineStatusText() {
+  const e = S.engine;
+  if (!e) return '引擎状态检测中…';
+  if (!e.ok) return '引擎状态读取失败 · 已禁用写入';
+  if (e.ENGINE === 'kernel') {
+    return engineCvchgMissing()
+      ? '内核引擎 · 未检测到 cvchg · 已禁用写入'
+      : '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo';
+  }
+  return 'DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写');
+}
+
+function engineShortBlock() {
+  const e = S.engine;
+  if (!e) return '正在检测引擎状态';
+  if (!e.ok) return '引擎状态读取失败';
+  if (e.ENGINE === 'kernel') return '内核引擎模式，不写 dtbo';
+  return '当前不允许写入 dtbo';
+}
+
+function engineGateMsg() {
+  const e = S.engine;
+  if (!e) return '正在检测引擎状态，暂时禁用写入。';
+  if (!e.ok) return '引擎状态读取失败：已禁用' + ENGINE_LOCKED_ACTIONS + '，请重新检测。';
+  if (e.ENGINE === 'kernel') {
+    return engineCvchgMissing()
+      ? '内核引擎接管：未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。'
+      : '内核引擎接管：充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
+  }
+  if (e.DTBO_WRITE_ALLOWED !== '1') return '当前不允许写入 dtbo：已禁用' + ENGINE_LOCKED_ACTIONS + '。';
+  return '';
+}
+
+function engineRefusalText(kind) {
+  const e = S.engine;
+  const revert = kind === 'revert';
+  const tail = revert
+    ? '内核引擎模式下不写 dtbo（包括还原）；如需还原，请按文档/快速启动方式处理。'
+    : '内核引擎模式下不写 dtbo（包括「应用并重启」与「还原为原厂」）。';
+  if (!e || !e.ok) {
+    return '引擎状态读取失败，无法确认当前引擎；已拒绝写入，请先重新检测。' +
+      (revert ? '本次未执行还原。' : '');
+  }
+  if (e.ENGINE === 'kernel') {
+    return (engineCvchgMissing()
+      ? '当前为内核引擎，且未检测到 cvchg。ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
+      : '当前为内核引擎，充电控制由 cvchg 接管；ChargeKit 不写 dtbo、不启动 unthrottle。') + tail;
+  }
+  return '当前不允许写入 dtbo（DTBO_WRITE_ALLOWED=' +
+    (e.DTBO_WRITE_ALLOWED === undefined ? '未提供' : e.DTBO_WRITE_ALLOWED) + '）。' +
+    (revert ? '本次未执行还原。' : '');
+}
+
+function showEngineBanner(cls, head, lines) {
+  const b = $('#engine-banner');
+  if (!b) return;
+  b.className = 'banner engine-banner ' + cls;
+  b.textContent = '';
+  b.appendChild(el('div', 'eng-head', head));
+  lines.forEach((line) => {
+    if (line) b.appendChild(el('div', 'eng-line', line));
+  });
+  b.hidden = false;
+}
+
+function renderEngine() {
+  const line = $('#engine-line');
+  const text = $('#engine-text');
+  const b = $('#engine-banner');
+  if (!line || !text || !b) return;
+  const e = S.engine;
+  line.classList.toggle('is-ok', engineAllowsWrite());
+  line.classList.toggle('is-blocked', !!(e && e.ok && e.ENGINE === 'dtbo' && !engineAllowsWrite()));
+  line.classList.toggle('is-kernel', !!(e && e.ok && e.ENGINE === 'kernel'));
+  line.classList.toggle('is-fail', !!(e && !e.ok));
+  text.textContent = engineStatusText();
+
+  if (!e) { b.hidden = true; return; }
+  if (!e.ok) {
+    showEngineBanner('bad', '引擎状态读取失败', [
+      '无法确认当前由 DTBO 还是内核引擎接管；已禁用' + ENGINE_LOCKED_ACTIONS + '，不把命令失败当成可写。',
+      '请点「重新检测」或刷新页面重试。',
+    ]);
+    return;
+  }
+  if (e.ENGINE === 'kernel') {
+    const missing = engineCvchgMissing();
+    const cur = e.KERNEL_ENGINE === 'cvchg' ? '当前使用内核引擎（cvchg）' : '当前使用内核引擎';
+    const env = engineEnvText(e);
+    showEngineBanner(missing ? 'bad' : 'warn', '内核引擎接管中', [
+      '原因：' + engineReasonText(e) + '。' + cur + '；cvchg 状态：' + cvchgText(e) + '。',
+      missing ? '未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
+              : '充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle。',
+      '已禁用' + ENGINE_LOCKED_ACTIONS + '。' + (env ? '（' + env + '）' : ''),
+    ]);
+    return;
+  }
+  if (e.DTBO_WRITE_ALLOWED !== '1') {
+    const env = engineEnvText(e);
+    showEngineBanner('bad', 'DTBO 引擎 · 当前不允许写入 dtbo', [
+      'DTBO_WRITE_ALLOWED=' + (e.DTBO_WRITE_ALLOWED === undefined ? '未提供' : e.DTBO_WRITE_ALLOWED) +
+      '（原因：' + engineReasonText(e) + '）。',
+      '已禁用' + ENGINE_LOCKED_ACTIONS + '。BL 锁定或回锁时请先解锁，或改用内核引擎。',
+      env ? '环境：' + env : '',
+    ]);
+    return;
+  }
+  b.hidden = true;
+}
+
+function syncUtGateNote() {
+  const box = $('#ut-list');
+  if (!box) return;
+  let note = box.querySelector('.engine-gate-note');
+  const msg = engineGateMsg();
+  if (!msg) { if (note) note.remove(); return; }
+  if (!note) {
+    note = el('div', 'row-warn engine-gate-note');
+    box.insertBefore(note, box.firstChild);
+  }
+  note.textContent = msg;
+}
+
+function applyEngineGate() {
+  const allow = engineAllowsWrite();
+  const revert = $('#revert');
+  if (revert) revert.disabled = !allow;
+  const cvSave = $('#cv-save');
+  if (cvSave) cvSave.disabled = !allow;
+  $$('#dtbo-list .sw').concat($$('#rt-list .sw')).forEach((sw) => {
+    sw.disabled = !allow || sw.dataset.locked === '1';
+  });
+  const utSave = $('#ut-save');
+  if (utSave) utSave.disabled = !allow;
+  ['#ut-batt', '#ut-usb'].forEach((sel) => {
+    const inp = $(sel);
+    if (inp) inp.disabled = !allow;
+  });
+  $$('#ut-list .sw').forEach((sw) => {
+    sw.disabled = !allow || sw.dataset.busy === '1';
+  });
+  syncUtGateNote();
+  if (S.sectionsLoaded) updateApplyBar();
+  else if (!allow) {
+    const ap = $('#apply');
+    if (ap) ap.disabled = true;
+  }
+}
+
+async function loadEngine(force) {
+  if (engineReq) return engineReq;
+  if (!force && S.engine && S.engineAt && Date.now() - S.engineAt < ENGINE_TTL) {
+    renderEngine();
+    applyEngineGate();
+    return S.engine;
+  }
+  engineReq = (async () => {
+    let r;
+    try {
+      r = await shell('sh ' + MOD + '/bin/engine-status.sh');
+    } catch (e) {
+      r = { code: -1, stdout: '', stderr: String(e) };
+    }
+    let parsed = null;
+    try { parsed = parseEngineStatus(r); } catch (e) { parsed = null; }
+    S.engineAt = Date.now();
+    S.engine = parsed || { ok: false, code: r ? r.code : -1 };
+    try { renderEngine(); } catch (e) { /* 界面更新失败不影响已记录的保守状态 */ }
+    try { applyEngineGate(); } catch (e) { /* 同上 */ }
+    return S.engine;
+  })();
+  try { return await engineReq; } finally { engineReq = null; }
+}
+
+/* 写入入口统一再校验：被门禁挡住时已提示并刷新门禁，返回 true */
+async function engineDenyWrite(label) {
+  await loadEngine(true);
+  if (engineAllowsWrite()) return false;
+  applyEngineGate();
+  toast((label || '写入') + '已禁用：' + engineShortBlock());
+  return true;
+}
+
+async function refuseEngineAction(title, kind) {
+  updateApplyBar();
+  applyEngineGate();
+  renderEngine();
+  await noticeBox(title || '无法写入 dtbo', engineRefusalText(kind));
+}
+
 /* ------------------------------------------------------------ 功能 ---- */
 
 /* 想要的状态：拨动过的以界面为准，否则取配置 */
@@ -544,7 +829,11 @@ function sectionRow(sec) {
   sw.setAttribute('role', 'switch');
   sw.setAttribute('aria-checked', String(!!cur));
   sw.setAttribute('aria-label', sec.title || sec.id);
-  if (busy || sec.force || (!sec.runtime && !sec.supported)) sw.disabled = true;
+  /* 记录按钮自身原本就不可用的原因（busy/必需项/本机不适用），
+     门禁恢复时不能把这类按钮误放开 */
+  const locked = !!(busy || sec.force || (!sec.runtime && !sec.supported));
+  if (locked) sw.dataset.locked = '1';
+  sw.disabled = locked || !engineAllowsWrite();
   sw.onclick = () => onToggle(sec, sw);
   row.appendChild(sw);
   return row;
@@ -584,6 +873,7 @@ function renderUnthrottle() {
   const box = $('#ut-list');
   if (!box) return;
   box.textContent = '';
+  const allow = engineAllowsWrite();
   if (S.ut.ENABLE !== '1') {
     box.appendChild(el('div', 'row-warn', '总开关已关闭：下面的开屏/温控/horae 开关暂时不生效。'));
   }
@@ -599,13 +889,17 @@ function renderUnthrottle() {
     sw.setAttribute('role', 'switch');
     sw.setAttribute('aria-checked', String(S.ut[key] === '1'));
     sw.setAttribute('aria-label', title);
+    sw.disabled = !allow;
     sw.onclick = () => onToggleUnthrottle(key, sw);
     row.appendChild(sw);
     box.appendChild(row);
   });
   const b = $('#ut-batt'), u = $('#ut-usb');
-  if (b) b.value = S.ut.BATT_TEMP_LIMIT || '45';
-  if (u) u.value = S.ut.USB_TEMP_LIMIT || '50';
+  if (b) { b.value = S.ut.BATT_TEMP_LIMIT || '45'; b.disabled = !allow; }
+  if (u) { u.value = S.ut.USB_TEMP_LIMIT || '50'; u.disabled = !allow; }
+  const save = $('#ut-save');
+  if (save) save.disabled = !allow;
+  syncUtGateNote();
 }
 
 async function loadUnthrottle() {
@@ -621,13 +915,19 @@ async function loadUnthrottle() {
 
 async function onToggleUnthrottle(key, sw) {
   if (!UT_KEYS.some((x) => x[0] === key)) return;
+  if (await engineDenyWrite('运行时解限')) return;
   const next = sw.getAttribute('aria-checked') !== 'true';
+  let confirmed = false;
   if (next && UT_CONFIRM[key]) {
     const [t, b] = UT_CONFIRM[key];
     const ok = await confirmBox(t, b);
     if (!ok) return;
+    confirmed = true;
   }
+  /* 确认框停留期间 BL / cvchg 可能已变化 */
+  if (confirmed && await engineDenyWrite('运行时解限')) return;
   sw.disabled = true;
+  sw.dataset.busy = '1';
   const r = await exclusive(() =>
     shell('sh ' + MOD + '/unthrottle/ui-config.sh set ' + key + ' ' + (next ? 1 : 0)));
   if (r.code === 0) {
@@ -640,6 +940,7 @@ async function onToggleUnthrottle(key, sw) {
 }
 
 async function saveUtTemp() {
+  if (await engineDenyWrite('运行时解限')) return;
   const b = ($('#ut-batt').value || '').trim();
   const u = ($('#ut-usb').value || '').trim();
   if (!okNum(b) || !okNum(u)) { toast('温度上限必须是整数'); return; }
@@ -659,14 +960,20 @@ async function saveUtTemp() {
 }
 
 async function onToggle(sec, sw) {
+  /* 任何切换入口先重读引擎；内核/不可写/读取失败时连 pending 都不改 */
+  if (await engineDenyWrite('功能切换')) return;
   const cur = sw.getAttribute('aria-checked') === 'true';
   const next = !cur;
   if (!okId(sec.id)) { toast('功能标识非法，已忽略'); return; }
+  let confirmed = false;
   if (next && FEATURE_CONFIRM[sec.id]) {
     const [t, b] = FEATURE_CONFIRM[sec.id];
     const ok = await confirmBox(t, b);
     if (!ok) return;
+    confirmed = true;
   }
+  /* 确认框停留期间 BL / cvchg 可能已变化 */
+  if (confirmed && await engineDenyWrite('功能切换')) return;
 
   if (!sec.runtime) {
     S.pending[sec.id] = next;
@@ -679,6 +986,13 @@ async function onToggle(sec, sw) {
   S.busy[sec.id] = next;
   renderSections();
   exclusive(async () => {
+    /* 排队期间状态也可能变化，真正改配置/节点前再校验一次 */
+    if (await engineDenyWrite('功能切换')) {
+      delete S.busy[sec.id];
+      renderSections();
+      updateApplyBar();
+      return;
+    }
     await obk('cfg set ' + sec.id + '=' + (next ? '1' : '0'));
     const c = runtimeCmd(sec.id, next);
     const r = c ? await obk(c) : { code: 0, stdout: '', stderr: '' };
@@ -696,8 +1010,11 @@ async function onToggle(sec, sw) {
 
 function updateApplyBar() {
   const n = S.sections.filter(needWrite).length;
-  $('#apply').disabled = n === 0;
-  $('#dirty-hint').textContent = n === 0 ? '分区内容与设定一致' : '有 ' + n + ' 项待写入分区';
+  const allow = engineAllowsWrite();
+  $('#apply').disabled = n === 0 || !allow;
+  if (n === 0) $('#dirty-hint').textContent = '分区内容与设定一致';
+  else if (!allow) $('#dirty-hint').textContent = '有 ' + n + ' 项待写入 · ' + engineShortBlock() + '，已禁用';
+  else $('#dirty-hint').textContent = '有 ' + n + ' 项待写入分区';
 }
 
 function renderSections() {
@@ -714,6 +1031,7 @@ async function loadSections() {
   if (!j || gen !== S.gen) return;      /* 期间又有新的改动或读取，以后来的为准 */
   S.sections = j.sections || [];
   S.dtbo = j;
+  S.sectionsLoaded = true;
   $('#subtitle').textContent = j.device
     ? j.device + ' - ' + S.sections.length + ' 项功能'
     : '未识别机型';
@@ -744,6 +1062,12 @@ function dtboBanner() {
 async function doApply() {
   const todo = S.sections.filter(needWrite);
   if (!todo.length) return;
+  /* 状态可能已过期（BL / cvchg 变化），写入前强制重读，不允许绕过按钮禁用 */
+  await loadEngine(true);
+  if (!engineAllowsWrite()) {
+    await refuseEngineAction('无法写入 dtbo', 'apply');
+    return;
+  }
   const ok = await confirmBox('应用并重启',
     '将把 ' + todo.length + ' 项改动写入 dtbo 分区，随后需要重启才会生效。' +
     '写入过程中请勿关机。');
@@ -753,6 +1077,8 @@ async function doApply() {
 }
 
 async function writeSections() {
+  /* 确认框期间状态可能变化，真正写分区前再校验一次 */
+  if (await engineDenyWrite('dtbo 写入')) { updateApplyBar(); return; }
   $('#apply').disabled = true;
   $('#dirty-hint').textContent = '正在写入';
   const opt = S.sections.filter((x) => isDtbo(x) && !x.force);
@@ -835,6 +1161,7 @@ function renderCv() {
 }
 
 async function saveCv() {
+  if (await engineDenyWrite('恒压参数保存')) return;
   const set = [], unset = [];
   for (const [k, title] of CV) {
     const v = $('#cv-' + k).value.trim();
@@ -854,6 +1181,8 @@ async function saveCv() {
     set.push(k + '=' + v);
   }
   await exclusive(async () => {
+    /* 排队期间状态也可能变化，真正写配置/重启守护前再校验一次 */
+    if (await engineDenyWrite('恒压参数保存')) return;
     let r = await obk('cfg unset ' + unset.join(' '));
     if (r.code === 0 && set.length) r = await obk('cfg set ' + set.join(' '));
     if (r.code !== 0) { toast('保存失败'); return; }
@@ -926,18 +1255,40 @@ async function loadSystem() {
 }
 
 async function doRevert() {
+  /* 还原同样写 dtbo：内核引擎/不可写/读取失败一律拒绝，不留旁路 */
+  await loadEngine(true);
+  if (!engineAllowsWrite()) {
+    await refuseEngineAction('无法还原 dtbo', 'revert');
+    return;
+  }
   const ok = await confirmBox('还原为原厂',
     '将把整个 dtbo 还原为原厂内容，包括必需的 LCF 改动，并停掉温度伪装、恒压守护、' +
     '充电限流解除等运行时改动。还原前会校验备份 SHA256；完成后需要重启。');
   if (!ok) return;
+  /* 确认框停留期间 BL / cvchg 可能已变化，pre-revert 前再读一次 */
+  await loadEngine(true);
+  if (!engineAllowsWrite()) {
+    await refuseEngineAction('无法还原 dtbo', 'revert');
+    return;
+  }
   const pre = await shell('sh ' + MOD + '/bin/dtbo-guard.sh pre-revert');
   if (pre.code !== 0) {
     appendLog((pre.stdout || '') + (pre.stderr || ''));
     await noticeBox('拒绝还原', errLine(pre, '备份缺失或 SHA256 校验失败；未执行还原') + '。');
     return;
   }
-  toast('正在还原');
-  const r = await exclusive(() => obk('prof revert'));
+  let blocked = false;
+  const r = await exclusive(async () => {
+    /* 排队/校验期间状态也可能变化，调用 obk revert 前最后再校验 */
+    await loadEngine(true);
+    if (!engineAllowsWrite()) { blocked = true; return { code: 0, stdout: '', stderr: '' }; }
+    toast('正在还原');
+    return obk('prof revert');
+  });
+  if (blocked) {
+    await refuseEngineAction('无法还原 dtbo', 'revert');
+    return;
+  }
   if (r.code !== 0) {
     appendLog(r.stdout + r.stderr);
     await noticeBox('还原失败', errLine(r, '详见系统页日志') + '。');
@@ -1042,6 +1393,7 @@ function bindTabs() {
       $('#view-' + t.dataset.view).classList.add('is-on');
       if (t.dataset.view === 'system') loadSystem();
       if (t.dataset.view === 'charge') loadCfg();
+      if (t.dataset.view === 'features') loadEngine(true); /* 进入功能页时重读引擎/环境状态 */
     };
   });
   $$('#chart-pick button').forEach((b) => {
@@ -1056,7 +1408,9 @@ function bindTabs() {
 
 async function boot() {
   bindTabs();
+  applyEngineGate();                     /* 引擎状态出来前先禁用写类控件，失败也不放开 */
   $('#refresh').onclick = async () => {
+    await loadEngine(true);
     await loadSections();
     await loadCfg();
     await loadUnthrottle();
@@ -1065,6 +1419,20 @@ async function boot() {
     if (act && act.dataset.view === 'system') await loadSystem();
     if ($('#runPanel') && $('#runPanel').open) await loadRuntimeState();
     toast('已刷新');
+  };
+  const recheck = $('#engine-recheck');
+  if (recheck) recheck.onclick = async () => {
+    try {
+      const e = await loadEngine(true);
+      if (!e || !e.ok) { toast('引擎状态读取失败'); return; }
+      if (e.ENGINE === 'kernel') {
+        toast('内核引擎' + (engineCvchgMissing() ? ' · 未检测到 cvchg' : ' · cvchg ' + cvchgText(e)));
+      } else {
+        toast('DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写'));
+      }
+    } catch (err) {
+      toast('引擎状态读取失败');
+    }
   };
   $('#apply').onclick   = doApply;
   $('#repo-copy').onclick = async () => {
@@ -1109,6 +1477,7 @@ async function boot() {
     toast('已填回默认值，仍需点保存');
   };
 
+  await loadEngine(true);
   const probe = await obk('version');
   const mv = await shell("sed -n 's/^version=//p' " + MOD + "/module.prop 2>/dev/null");
   const av = $('#about-ver');
@@ -1131,8 +1500,13 @@ async function boot() {
   S.timer = setInterval(tick, POLL);
   document.addEventListener('visibilitychange', () => {
     clearInterval(S.timer);
-    if (!document.hidden) { tick(); S.timer = setInterval(tick, POLL); }
+    if (!document.hidden) {
+      tick();
+      S.timer = setInterval(tick, POLL);
+      loadEngine(false);                 /* 回到前台时低频率重读引擎状态（30s 节流） */
+    }
   });
+  window.addEventListener('focus', () => { loadEngine(false); });
 }
 
 document.addEventListener('DOMContentLoaded', boot);
