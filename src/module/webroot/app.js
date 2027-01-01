@@ -9,6 +9,11 @@ const POLL = 2000;
 const KEEP = 150;
 const CELL_SERIES = 2; /* Ace 6: 2S 双电芯；obk vbat 是单电芯，current 是串联电流 */
 const ENGINE_TTL = 30000; /* 引擎状态最短重读间隔（ms），刷新/操作前会强制重读 */
+const SLOW_EVERY = 5;     /* 每 N 次 tick 才读一次 dmesg（约 10 秒），其余 tick 复用缓存 */
+const BOOT_DEFER = 120;   /* 首屏渲染后，延后补 dmesg 与标题/功能页数据的时间（ms） */
+const M_NODES = '__CK_NODES_7f3__';
+const M_SLOW = '__CK_SLOW_7f3__';
+const M_VER = '__CK_VER_7f3__';
 
 /* ------------------------------------------------------------ 执行层 -- */
 
@@ -154,6 +159,18 @@ const S = {
   series: { input: [], power: [], current: [], voltage: [], temp: [] },
   chartKey: 'power',
   timer: null,
+  tickReq: null,       /* 进行中的 tick Promise；有它就复用，避免定时器叠加 */
+  ticking: false,
+  tickN: 0,            /* tick 计数，决定哪一次顺带读 dmesg */
+  slow: {},            /* 最近一次 dmesg 结果（WIRED/cp_vin/cp_work_mode/PPS 日志），每个 tick 合并进状态 */
+  rawStatus: null,     /* 最近一次 batt status + USB/oplus 节点（不含 dmesg），补读后据此重算 */
+  slowReq: null,
+  obkRc: 0,            /* 首屏 obk 调用的返回码，用来判断模块程序是否可执行 */
+  view: 'monitor',     /* 当前标签页；只有监控页轮询 */
+  sectionsReq: null,   /* 功能页数据在途请求，避免后台加载与进页重复执行 */
+  utReq: null,
+  utLoaded: false,     /* 运行时解限配置是否已成功读取 */
+  aboutLoaded: false,  /* 关于页版本信息是否已读取 */
   engine: null,        /* engine-status.sh 解析结果；ok=false 表示读取失败或输出无效 */
   engineAt: 0,         /* 上次引擎状态读取时间戳 */
   sectionsLoaded: false,
@@ -179,24 +196,35 @@ const METRICS = [
   { k: 'vbat_uv',    t: '电池组关机电压（2S）', u: 'mV', calc: (s) => { const v = num(s.vbat_uv); return (v && v > 0) ? v * CELL_SERIES : null; }, fix: 0 },
 ];
 
+/* 指标格子只在第一次（或容器被清空后）建节点，之后只改文本，避免每 2 秒重建 8 个 DOM 块 */
+let metricNodes = null;
+function metricText(m, s) {
+  if (m.calc) {
+    const x = m.calc(s);
+    return x === null ? '--' : x.toFixed(m.fix === undefined ? 1 : m.fix);
+  }
+  return fmt(s[m.k], '', m.scale);
+}
+
 function renderMetrics(s) {
   const box = $('#metrics');
-  box.textContent = '';
-  METRICS.forEach((m) => {
-    const c = el('div', 'cell');
-    c.appendChild(el('u', null, m.t));
-    const b = el('b');
-    let v;
-    if (m.calc) {
-      const x = m.calc(s);
-      v = x === null ? '--' : x.toFixed(m.fix === undefined ? 1 : m.fix);
-    } else {
-      v = fmt(s[m.k], '', m.scale);
-    }
-    b.textContent = v;
-    if (m.u) { const i = el('i', null, m.u); b.appendChild(i); }
-    c.appendChild(b);
-    box.appendChild(c);
+  if (!box) return;
+  if (!metricNodes || metricNodes.length !== METRICS.length || box.childElementCount !== METRICS.length) {
+    box.textContent = '';
+    metricNodes = METRICS.map((m) => {
+      const c = el('div', 'cell');
+      c.appendChild(el('u', null, m.t));
+      const b = el('b');
+      b.appendChild(document.createTextNode(''));
+      if (m.u) b.appendChild(el('i', null, m.u));
+      c.appendChild(b);
+      box.appendChild(c);
+      return b.firstChild;
+    });
+  }
+  METRICS.forEach((m, i) => {
+    const v = metricText(m, s);
+    if (metricNodes[i].nodeValue !== v) metricNodes[i].nodeValue = v;
   });
 }
 
@@ -276,29 +304,72 @@ function handshakeOf(s, pr) {
   return null;
 }
 
-async function portInfo() {
-  const r = await shell("for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; T=$(cat /sys/class/power_supply/usb/temp 2>/dev/null); [ -n \"$T\" ] && echo \"usb_temp=$T\"; for f in adapter_power cpa_power protocol_type; do v=$(cat /sys/class/oplus_chg/common/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; W=$(dmesg 2>/dev/null | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"; CP=$(dmesg 2>/dev/null | grep -o 'cp_vin=[0-9]*' | tail -1 | sed 's/cp_vin=//'); [ -n \"$CP\" ] && echo \"cp_vin=$CP\"; CM=$(dmesg 2>/dev/null | grep -o 'cp_work_mode=[0-9]*' | tail -1 | sed 's/cp_work_mode=//'); [ -n \"$CM\" ] && echo \"cp_work_mode=$CM\"");
-  const o = {};
-  String(r.stdout || '').trim().split('\n').forEach((line) => {
+/* USB / oplus 节点读取（便宜，跟着每次 tick 走），以及 dmesg 读取（贵，单独抽出来）。
+   两段都只输出 key=value 行，由 JS 解析；dmesg 只调用一次 dmesg，再从同一份输出里
+   分别取 WIRED / cp_vin / cp_work_mode / PPS 日志，避免原来 4 次 dmesg 的开销。 */
+const CK_NODE_READ =
+  "for f in type usb_type input_current_limit voltage_now current_now voltage_max current_max; do v=$(cat /sys/class/power_supply/usb/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; " +
+  "T=$(cat /sys/class/power_supply/usb/temp 2>/dev/null); [ -n \"$T\" ] && echo \"usb_temp=$T\"; " +
+  "for f in adapter_power cpa_power protocol_type; do v=$(cat /sys/class/oplus_chg/common/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; " +
+  "for f in ppschg_ing ppschg_power fast_charge; do v=$(cat /sys/class/oplus_chg/battery/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done";
+
+const CK_DMESG_READ =
+  "D=$(dmesg 2>/dev/null); " +
+  "W=$(printf '%s\\n' \"$D\" | grep -o 'WIRED\\[[0-9]* [0-9]* [0-9]*' | tail -1 | sed 's/WIRED\\[//'); [ -n \"$W\" ] && echo \"wired=$W\"; " +
+  "CP=$(printf '%s\\n' \"$D\" | grep -o 'cp_vin=[0-9]*' | tail -1 | sed 's/cp_vin=//'); [ -n \"$CP\" ] && echo \"cp_vin=$CP\"; " +
+  "CM=$(printf '%s\\n' \"$D\" | grep -o 'cp_work_mode=[0-9]*' | tail -1 | sed 's/cp_work_mode=//'); [ -n \"$CM\" ] && echo \"cp_work_mode=$CM\"; " +
+  "PL=$(printf '%s\\n' \"$D\" | grep -E 'pdo|adapter max_curr|final max_curr|set PPS power|Itarget=|req_vol=' | tail -n 16 | tr '\\n' '|'); [ -n \"$PL\" ] && echo \"pps_log=$PL\"";
+
+/* 一次 tick 的 shell：obk batt status + 节点读取；只有 withSlow 时才追加 dmesg 段。
+   obk 的返回码单独带出来，首屏据此判断模块程序是否可执行（不再额外跑 obk version）。 */
+function tickCommand(withSlow) {
+  let cmd = OBK + ' --json batt status 2>/dev/null; __ck_rc=$?; ' +
+    'echo "' + M_NODES + '"; echo "obk_rc=$__ck_rc"; ' + CK_NODE_READ;
+  if (withSlow) cmd += '; echo "' + M_SLOW + '"; ' + CK_DMESG_READ;
+  return cmd;
+}
+
+function parseNodeLines(text, out) {
+  String(text || '').trim().split('\n').forEach((line) => {
     const i = line.indexOf('=');
     if (i > 0) {
       const k = line.slice(0, i), v = line.slice(i + 1);
-      o[k] = /^-?\d+$/.test(v) ? Number(v) : v;
+      out[k] = /^-?\d+$/.test(v) ? Number(v) : v;
     }
   });
+  return out;
+}
+
+function parseSlow(text) {
+  const o = parseNodeLines(text, {});
   if (o.wired) {
     const w = String(o.wired).split(/\s+/).map(Number);
     if (w.length >= 3) { o.wired_online = w[0]; o.wired_ibus = w[1]; o.wired_vbus = w[2]; }
   }
-  const p2 = await shell("for f in ppschg_ing ppschg_power fast_charge; do v=$(cat /sys/class/oplus_chg/battery/$f 2>/dev/null); [ -n \"$v\" ] && echo \"$f=$v\"; done; PL=$(dmesg 2>/dev/null | grep -E 'pdo|adapter max_curr|final max_curr|set PPS power|Itarget=|req_vol=' | tail -n 16 | tr '\n' '|'); [ -n \"$PL\" ] && echo \"pps_log=$PL\"");
-  String(p2.stdout || '').trim().split('\n').forEach((line) => {
-    const i = line.indexOf('=');
-    if (i > 0) {
-      const k = line.slice(0, i), v = line.slice(i + 1);
-      o[k] = /^-?\d+$/.test(v) ? Number(v) : v;
-    }
-  });
   return o;
+}
+
+/* 拆分 tick 的合并输出：JSON 段 / 节点段 / （可选）dmesg 段 */
+function parseTickResult(r) {
+  const raw = String((r && r.stdout) || '');
+  const ni = raw.indexOf(M_NODES);
+  const jsonText = ni >= 0 ? raw.slice(0, ni) : raw;
+  const rest = ni >= 0 ? raw.slice(ni + M_NODES.length) : '';
+  const si = rest.indexOf(M_SLOW);
+  const nodeText = si >= 0 ? rest.slice(0, si) : rest;
+  const slowText = si >= 0 ? rest.slice(si + M_SLOW.length) : null;
+  const nodes = parseNodeLines(nodeText, {});
+  const obkRc = nodes.obk_rc;
+  delete nodes.obk_rc;
+  let s = null;
+  const t = jsonText.trim();
+  if (t) {
+    try {
+      const j = JSON.parse(t);
+      if (j && typeof j === 'object' && !Array.isArray(j)) s = j;
+    } catch (e) { s = null; }
+  }
+  return { s: s, nodes: nodes, obkRc: obkRc, slow: slowText === null ? null : parseSlow(slowText) };
 }
 
 /* PPS/APDO 只读日志解析：驱动日志有记录才显示，没有就 UNKNOWN */
@@ -375,13 +446,28 @@ const INFO = [
   ['充满预计', (s) => (num(s.time_to_full) > 0 ? Math.round(s.time_to_full / 60) + ' 分钟' : '--'), (s) => num(s.time_to_full) > 0],
 ];
 
+/* 电池信息行也只用隐藏/显示切换，不每 tick 整表重建；只更新真正变了的文本 */
+let infoBuilt = false;
 function renderInfo(s) {
   const dl = $('#battinfo');
-  dl.textContent = '';
-  INFO.forEach(([k, f, when]) => {
-    if (when && !when(s)) return;
-    dl.appendChild(el('dt', null, k));
-    dl.appendChild(el('dd', null, f(s)));
+  if (!dl) return;
+  if (!infoBuilt || dl.childElementCount !== INFO.length * 2) {
+    dl.textContent = '';
+    INFO.forEach(([k]) => {
+      dl.appendChild(el('dt', null, k));
+      dl.appendChild(el('dd', null, ''));
+    });
+    infoBuilt = true;
+  }
+  const nodes = dl.children;
+  INFO.forEach(([k, f, when], i) => {
+    const dt = nodes[i * 2], dd = nodes[i * 2 + 1];
+    const show = !when || !!when(s);
+    if (dt.hidden === show) dt.hidden = !show;
+    if (dd.hidden === show) dd.hidden = !show;
+    if (!show) return;
+    const v = f(s);
+    if (dd.textContent !== v) dd.textContent = v;
   });
 }
 
@@ -392,10 +478,14 @@ function svgEl(t, a) {
   return n;
 }
 
-/* 刻度标尺：每 2% 一根短刻线，每 10% 一根长刻线，实线段表示当前电量 */
+/* 刻度标尺：每 2% 一根短刻线，每 10% 一根长刻线，实线段表示当前电量。
+   电量百分比没变时跳过重建（51 根线不必每 tick 重画一次）。 */
+let scalePct = null;
 function drawScale(pct) {
   const svg = $('#scale');
   if (!svg) return;
+  if (scalePct === pct && svg.childElementCount) return;
+  scalePct = pct;
   svg.textContent = '';
   const W = 600, H = 26, BASE = 20;
   svg.appendChild(svgEl('line', { class: 'base', x1: 0, y1: BASE, x2: W, y2: BASE }));
@@ -411,16 +501,19 @@ function drawScale(pct) {
   if (w > 0) svg.appendChild(svgEl('line', { class: 'fill', x1: 0, y1: BASE, x2: w, y2: BASE }));
 }
 
+function setText(node, txt) {
+  if (node && node.textContent !== txt) node.textContent = txt;
+}
+
 function renderRing(s) {
   const soc = num(s.soc);
   const pct = soc === null || soc < 0 ? 0 : Math.min(100, soc);
-  $('#m-soc').textContent = soc === null || soc < 0 ? '--' : String(soc);
+  setText($('#m-soc'), soc === null || soc < 0 ? '--' : String(soc));
   drawScale(pct);
   const i = absOr(s.current_ma);
   const st = String(s.status || '');
-  $('#m-status').textContent = STATUS_ZH[st] || (s.usb_online === 1 ? '充电中' : '放电中');
-  const sub = $('#m-sub');
-  if (sub) sub.textContent = i === null ? '--' : i + ' mA';
+  setText($('#m-status'), STATUS_ZH[st] || (s.usb_online === 1 ? '充电中' : '放电中'));
+  setText($('#m-sub'), i === null ? '--' : i + ' mA');
 }
 
 function pushSeries(s) {
@@ -938,14 +1031,26 @@ function renderUnthrottle() {
 }
 
 async function loadUnthrottle() {
-  const r = await shell('sh ' + MOD + '/unthrottle/ui-config.sh get');
+  let r;
+  try { r = await shell('sh ' + MOD + '/unthrottle/ui-config.sh get'); }
+  catch (e) { r = { code: -1, stdout: '', stderr: String(e) }; }
   if (r.code === 0) {
     r.stdout.split('\n').forEach((line) => {
       const i = line.indexOf('=');
       if (i > 0) S.ut[line.slice(0, i)] = line.slice(i + 1).trim();
     });
   }
+  S.utLoaded = r.code === 0;
   renderUnthrottle();
+  return r;
+}
+
+/* 功能页首次进入时读；读取失败下次进页会重试 */
+function ensureUnthrottle() {
+  if (S.utLoaded) return Promise.resolve(null);
+  if (S.utReq) return S.utReq;
+  S.utReq = loadUnthrottle().catch(() => null).finally(() => { S.utReq = null; });
+  return S.utReq;
 }
 
 async function onToggleUnthrottle(key, sw) {
@@ -1077,6 +1182,16 @@ async function loadSections() {
   renderSections();
   updateApplyBar();
   dtboBanner();
+  if (S.status) banner();     /* 功能数据晚到时，降容提示/横幅别等到下一次 tick 才更新 */
+}
+
+/* 功能页数据（标题、功能开关、运行时解限）不再在启动时全量读：
+   首屏后后台补一次，或首次进功能页时读；读取失败下次进入/刷新会重试 */
+function ensureSections() {
+  if (S.sectionsLoaded) return Promise.resolve(null);
+  if (S.sectionsReq) return S.sectionsReq;
+  S.sectionsReq = loadSections().catch(() => null).finally(() => { S.sectionsReq = null; });
+  return S.sectionsReq;
 }
 
 /* 分区内容与设定不一致的原因，在功能页顶部说清楚 */
@@ -1273,6 +1388,7 @@ async function saveCv() {
     } else toast('已保存');
   });
   await loadCfg();
+  loadCvLog();                     /* 保存后刷新守护日志（恒压页此时可见） */
 }
 
 async function loadCfg() {
@@ -1288,7 +1404,6 @@ async function loadCfg() {
   S.cfgTried = true;
   renderCv();
   syncCvGate();                             /* 失败时禁用保存并提示，刷新/重进本页可重试 */
-  loadCvLog();
 }
 
 async function loadCvLog() {
@@ -1340,6 +1455,25 @@ async function loadSystem() {
 
   const lg = await shell('tail -n 60 /data/obk/service.log 2>/dev/null');
   $('#syslog').textContent = lg.stdout.trim() || '暂无日志';
+}
+
+/* 关于页版本号：首次进入关于页时才读；模块版本与 obk 版本合并成一次 shell */
+async function loadAbout(force) {
+  if (S.aboutLoaded && !force) return;
+  let r;
+  try {
+    r = await shell("sed -n 's/^version=//p' " + MOD + "/module.prop 2>/dev/null; echo \"" +
+      M_VER + "\"; " + OBK + ' version');
+  } catch (e) { r = { code: -1, stdout: '', stderr: String(e) }; }
+  const raw = String((r && r.stdout) || '');
+  const at = raw.indexOf(M_VER);
+  const modText = (at >= 0 ? raw.slice(0, at) : raw).trim();
+  const verText = at >= 0 ? raw.slice(at + M_VER.length).trim() : '';
+  const av = $('#about-ver');
+  if (av) av.textContent = modText || '--';
+  const ao = $('#about-obk');
+  if (ao) ao.textContent = r.code === 0 ? (verText.replace(/^obk\s+/, 'v') || '--') : '--';
+  S.aboutLoaded = true;
 }
 
 async function doRevert() {
@@ -1403,29 +1537,33 @@ function appendLog(txt) {
 
 /* ------------------------------------------------------------ 轮询 ---- */
 
+let bannerKey = '';
 function banner() {
   const b = $('#banner');
+  if (!b) return;
   const s = S.status;
   const ddrc = S.sections.find((x) => x.id === 'ddrc');
-  if (!s) { b.hidden = true; return; }
-  if (num(s.vbat_uv) === null || s.vbat_uv < 0) {
-    b.hidden = false; b.className = 'banner warn';
-    b.textContent = '读不到电池节点，本机可能不是该充电框架机型。';
-    return;
+  let hidden = true, cls = '', text = '';
+  if (s) {
+    if (num(s.vbat_uv) === null || s.vbat_uv < 0) {
+      hidden = false; cls = 'banner warn';
+      text = '读不到电池节点，本机可能不是该充电框架机型。';
+    } else if (ddrc && ddrc.active && s.vbat_uv > 2800) {
+      hidden = false; cls = 'banner bad';
+      text = '降容策略尚未生效（当前截止 2S ' + (s.vbat_uv * CELL_SERIES) +
+        ' mV / 单节 ' + s.vbat_uv + ' mV）。请断开充电器后重启。';
+    } else if (ddrc && ddrc.active) {
+      hidden = false; cls = 'banner ok';
+      text = '降容策略已解除，放电截止电压 2S ' + (s.vbat_uv * CELL_SERIES) +
+        ' mV（单节 ' + s.vbat_uv + ' mV）。';
+    }
   }
-  if (ddrc && ddrc.active && s.vbat_uv > 2800) {
-    b.hidden = false; b.className = 'banner bad';
-    b.textContent = '降容策略尚未生效（当前截止 2S ' + (s.vbat_uv * CELL_SERIES) +
-      ' mV / 单节 ' + s.vbat_uv + ' mV）。请断开充电器后重启。';
-    return;
-  }
-  if (ddrc && ddrc.active) {
-    b.hidden = false; b.className = 'banner ok';
-    b.textContent = '降容策略已解除，放电截止电压 2S ' + (s.vbat_uv * CELL_SERIES) +
-      ' mV（单节 ' + s.vbat_uv + ' mV）。';
-    return;
-  }
-  b.hidden = true;
+  const key = (hidden ? '1' : '0') + '|' + cls + '|' + text;
+  if (key === bannerKey) return;
+  bannerKey = key;
+  b.hidden = hidden;
+  b.className = cls;
+  b.textContent = text;
 }
 
 
@@ -1435,10 +1573,11 @@ function syncChartTabs(s) {
   const pr = protocolOf(s);
   const nonUsb = s.usb_online === 1 && /(UFCS|VOOC|SVOOC)/.test(pr);
   const ok = !!inputPower(s);
-  if (btn) btn.hidden = !ok;
+  if (btn && btn.hidden !== !ok) btn.hidden = !ok;
   if (note) {
     note.hidden = !nonUsb;
-    note.textContent = nonUsb ? 'UFCS/私有直充：输入功率不读取；请查看电池功率。握手功率是协议上限，不是实时功率。' : '';
+    const nt = nonUsb ? 'UFCS/私有直充：输入功率不读取；请查看电池功率。握手功率是协议上限，不是实时功率。' : '';
+    if (note.textContent !== nt) note.textContent = nt;
   }
   if ((!ok || nonUsb) && S.chartKey === 'input') {
     S.chartKey = 'power';
@@ -1454,12 +1593,22 @@ async function loadRuntimeState() {
   return r;
 }
 
-async function tick() {
-  const s = await obkJson('batt status');
-  if (s) {
-    const p = await portInfo();
-    Object.assign(s, p || {});
-    S.status = s;
+async function runTick() {
+  const n = ++S.tickN;
+  const withSlow = n % SLOW_EVERY === 0;
+  let r;
+  try { r = await shell(tickCommand(withSlow)); } catch (e) { return; }
+  let p;
+  try { p = parseTickResult(r); } catch (e) { return; }
+  if (p.obkRc !== undefined && p.obkRc !== '') S.obkRc = Number(p.obkRc) || 0;
+  /* dmesg 读空时保留上次缓存（例如一次读失败），不让 PPS/CP 信息凭空消失 */
+  if (p.slow !== null && Object.keys(p.slow).length) S.slow = p.slow;
+  if (!p.s) return;
+  const raw = Object.assign({}, p.s, p.nodes || {});
+  S.rawStatus = raw;
+  const s = Object.assign({}, raw, S.slow);
+  S.status = s;
+  try {
     renderRing(s);
     renderMetrics(s);
     renderInfo(s);
@@ -1467,22 +1616,105 @@ async function tick() {
     pushSeries(s);
     drawChart();
     banner();
+  } catch (e) { /* 单次渲染失败不影响下一轮 */ }
+}
+
+/* 同一个 tick 同时只跑一个：定时器与手动刷新撞上时复用进行中的那次，不叠加排队 */
+function tick() {
+  if (S.tickReq) return S.tickReq;
+  S.ticking = true;
+  S.tickReq = runTick().catch(() => {}).finally(() => {
+    S.ticking = false;
+    S.tickReq = null;
+  });
+  return S.tickReq;
+}
+
+/* 首屏后补一次 dmesg（PPS 日志 / cp / WIRED）；之后由 tick 每 SLOW_EVERY 次带上 */
+function loadSlowProbe() {
+  if (S.slowReq) return S.slowReq;
+  S.slowReq = (async () => {
+    let r;
+    try { r = await shell(CK_DMESG_READ); } catch (e) { return null; }
+    if (!r || !String(r.stdout || '').trim()) return null;
+    S.slow = parseSlow(r.stdout);
+    if (S.rawStatus) {
+      const s = Object.assign({}, S.rawStatus, S.slow);
+      S.status = s;
+      try { renderInfo(s); syncChartTabs(s); } catch (e) { /* 界面失败不影响缓存 */ }
+    }
+    return S.slow;
+  })().catch(() => null).finally(() => { S.slowReq = null; });
+  return S.slowReq;
+}
+
+function startPolling() {
+  if (S.timer !== null) return;
+  if (document.hidden || S.view !== 'monitor') return;
+  S.timer = setInterval(() => { tick(); }, POLL);
+}
+
+function stopPolling() {
+  if (S.timer !== null) { clearInterval(S.timer); S.timer = null; }
+}
+
+/* 切页：只有监控页轮询；功能/恒压/系统/关于首次进入时再读自己的数据 */
+function showView(view) {
+  $$('.tab').forEach((x) => x.classList.toggle('is-on', x.dataset.view === view));
+  $$('.view').forEach((x) => x.classList.toggle('is-on', x.id === 'view-' + view));
+  S.view = view;
+  if (view === 'monitor') {
+    tick();                                  /* 切回监控页立即刷新一次并恢复轮询 */
+    startPolling();
+    if (!S.sectionsLoaded) ensureSections(); /* 后台首次没读到标题/功能数据时再试一次 */
+    return;
   }
+  stopPolling();
+  if (view === 'features') {
+    loadEngine(true);                        /* 进入功能页时重读引擎/环境状态 */
+    ensureSections();
+    ensureUnthrottle();
+  } else if (view === 'charge') {
+    if (!S.cfgTried || !cvCfgReady()) {
+      loadCfg().then(() => { if (S.view === 'charge') loadCvLog(); }).catch(() => {});
+    } else {
+      loadCvLog();
+    }
+  } else if (view === 'system') {
+    loadSystem();
+  } else if (view === 'about') {
+    loadAbout();
+  }
+}
+
+/* 右上角「刷新」只重读当前页 + 引擎，不再把隐藏页也全量读一遍 */
+async function refreshCurrent() {
+  await loadEngine(true);
+  const v = S.view;
+  if (v === 'monitor') {
+    await tick();
+    if (!S.sectionsLoaded) ensureSections(); /* 只在首屏标题/功能数据尚未读到时补一次 */
+    const rp = $('#runPanel');
+    if (rp && rp.open) await loadRuntimeState();
+  } else if (v === 'features') {
+    await loadSections();
+    await loadUnthrottle();
+  } else if (v === 'charge') {
+    await loadCfg();
+    await loadCvLog();
+  } else if (v === 'system') {
+    await loadSystem();
+  } else if (v === 'about') {
+    await loadAbout(true);
+  }
+  toast('已刷新');
 }
 
 /* ------------------------------------------------------------ 启动 ---- */
 
 function bindTabs() {
   $$('.tab').forEach((t) => {
-    t.onclick = () => {
-      $$('.tab').forEach((x) => x.classList.remove('is-on'));
-      $$('.view').forEach((x) => x.classList.remove('is-on'));
-      t.classList.add('is-on');
-      $('#view-' + t.dataset.view).classList.add('is-on');
-      if (t.dataset.view === 'system') loadSystem();
-      if (t.dataset.view === 'charge') loadCfg();
-      if (t.dataset.view === 'features') loadEngine(true); /* 进入功能页时重读引擎/环境状态 */
-    };
+    t.onclick = () => showView(t.dataset.view);
   });
   $$('#chart-pick button').forEach((b) => {
     b.onclick = () => {
@@ -1496,18 +1728,9 @@ function bindTabs() {
 
 async function boot() {
   bindTabs();
+  S.view = 'monitor';
   applyEngineGate();                     /* 引擎状态出来前先禁用写类控件，失败也不放开 */
-  $('#refresh').onclick = async () => {
-    await loadEngine(true);
-    await loadSections();
-    await loadCfg();
-    await loadUnthrottle();
-    await tick();
-    const act = document.querySelector('.tab.is-on');
-    if (act && act.dataset.view === 'system') await loadSystem();
-    if ($('#runPanel') && $('#runPanel').open) await loadRuntimeState();
-    toast('已刷新');
-  };
+  $('#refresh').onclick = refreshCurrent;
   const recheck = $('#engine-recheck');
   if (recheck) recheck.onclick = async () => {
     try {
@@ -1571,14 +1794,10 @@ async function boot() {
     toast('已填回默认值，仍需点保存');
   };
 
-  await loadEngine(true);
-  const probe = await obk('version');
-  const mv = await shell("sed -n 's/^version=//p' " + MOD + "/module.prop 2>/dev/null");
-  const av = $('#about-ver');
-  if (av) av.textContent = (mv.stdout || '').trim() || '--';
-  const ao = $('#about-obk');
-  if (ao) ao.textContent = probe.code === 0 ? (probe.stdout.trim().replace(/^obk\s+/, 'v') || '--') : '--';
-  if (probe.code !== 0) {
+  /* 首屏只等引擎门禁和第一帧监控；功能/恒压/解限/关于的数据进对应页时再读 */
+  await Promise.all([loadEngine(true), tick()]);
+  if (S.obkRc === 126 || S.obkRc === 127) {
+    /* 模块程序不存在或不可执行：与旧版 obk version 探测失败一致，直接提示并停止轮询 */
     $('#subtitle').textContent = '无法调用 obk';
     $('#banner').hidden = false;
     $('#banner').className = 'banner bad';
@@ -1586,19 +1805,13 @@ async function boot() {
       '无法执行模块程序。请确认在支持 WebUI 的管理器中打开，且模块已正确安装。';
     return;
   }
-
-  await loadSections();
-  await loadCfg();
-  await loadUnthrottle();
-  await tick();
-  S.timer = setInterval(tick, POLL);
+  startPolling();
+  /* 首屏画完再补 PPS dmesg 与标题/功能页数据，不挡首屏 */
+  setTimeout(() => { loadSlowProbe(); ensureSections(); }, BOOT_DEFER);
   document.addEventListener('visibilitychange', () => {
-    clearInterval(S.timer);
-    if (!document.hidden) {
-      tick();
-      S.timer = setInterval(tick, POLL);
-      loadEngine(false);                 /* 回到前台时低频率重读引擎状态（30s 节流） */
-    }
+    if (document.hidden) { stopPolling(); return; }
+    loadEngine(false);                   /* 回到前台时低频率重读引擎状态（30s 节流） */
+    if (S.view === 'monitor') { tick(); startPolling(); } /* 只有监控页才恢复轮询 */
   });
   window.addEventListener('focus', () => { loadEngine(false); });
 }

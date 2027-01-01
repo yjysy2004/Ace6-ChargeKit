@@ -14,9 +14,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.4.0-ace6.45`（Ace6 既有参数保持不变；双引擎门禁；审计修复：cvchg 禁用识别、一次性迁移、运行中引擎重检/释放、启动等待上限、恒压读失败保护、恢复原厂 dtbo 指引；补齐三仓库致谢/许可与两上游参数参考表；host 测试全过；真机未验证）
+- 版本：`v1.4.1-ace6.46`（WebUI 性能修复：首屏仅 2 次 root exec、轮询 1 次 exec + dmesg 每 5 轮一次、懒加载、tick 单飞、非监控页停轮询；Ace6 既有参数保持不变；双引擎门禁；审计修复齐全；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.0-ace6.45**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.1-ace6.46**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -83,6 +83,13 @@
 - **About 版本**：显示模块 `module.prop` 版本，并单独显示 `obk` 版本；许可说明分层：battery-kit/unthrottle 上游无 LICENSE，cvchg 为 GPL-2.0-only（未并入代码）。
 - **伪装温度**：`fake_temp_milli_c` 按 °C 输入（20–60°C）并换算毫度，避免误填 36 变成 0.036°C。
 - **安全/稳定性**：`config_defaults` 与发布默认一致（SCREEN_RELAX=0、STOP_HORAE=0）；配置缺失/损坏且无有效快照时 `ENABLE=0` 停止干预；`ui-config get` 返回有效值；`set_voter`/`release_voter` 对 `force_active/force_val` 读取失败不再猜测，更新校验失败回滚原值；`elect` 无法解析类型时拒绝接管；卸载先 TERM 并等待服务退出，再释放所有权；新增 `unthrottle/watchdog.sh` 在服务异常退出时自动重启；`dtbo-guard.sh` 拒绝 `file=` 路径穿越/子路径、校验实际备份与清单绑定、新增 `refresh`；WebUI/安装应用成功后刷新 SHA256 清单。
+
+## WebUI 性能修复（v1.4.1）
+
+- 首屏只等引擎门禁 + 第一帧监控：旧版约 12 次 root exec，现为 2 次（首屏后 120ms 再补 dmesg 与标题/功能数据）；功能/恒压/运行时解限/关于页首次进入才读。
+- 每轮 tick 从 3 次 root exec + 4 次 `dmesg` 降到 1 次 exec；`dmesg` 每 5 轮（约 10 秒）1 次并保留 PPS 缓存；tick 单飞防定时器叠加；只有监控页轮询，切页/隐藏时停表。
+- 指标格、电池信息、横幅、刻度改为复用节点只更新变化；`#refresh` 只刷当前页 + 引擎。
+- 引擎门禁、恒压读失败保护、还原指引、11 键显示等全部保留；模拟 harness 126/126 断言通过，`check.sh`/全部 host 测试通过；真机 WebView 尚未验收。
 
 ## 审计修复摘要（v1.4.0）
 
