@@ -146,6 +146,7 @@ assert 'watchdog.sh' in (mod / "service.sh").read_text()
 assert 'stop_service' in (mod / "unthrottle/uninstall.sh").read_text()
 assert 'refresh)' in guard and 'manifest_binds' in guard and '*..*' in guard
 assert 'dtbo-guard.sh" refresh' in custom
+assert 'PENDING_N' in custom and '跳过写入（不重复刷分区）' in custom
 assert 'unthrottle 退出 rc=' in (mod / "unthrottle/watchdog.sh").read_text()
 print("rule/switch assertions: ok")
 PY

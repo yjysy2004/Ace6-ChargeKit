@@ -12,9 +12,9 @@
 一加 Ace 6（PLQ110）充电模块：**PD/QC 27W + UFCS 120W + PPS 10.95A + 运行时策略票剥离**。
 
 - 作者：`yjysy2004`
-- 版本：`v1.2.2-ace6.40`（UI 自适应同步 + 默认值/配置缺失安全兜底 + 卸载停服务 + 看门狗 + DTBO 校验绑定与清单刷新 + 2S/串联标注补齐；真机未验证）
+- 版本：`v1.2.3-ace6.41`（UI 自适应同步 + 默认值/配置缺失安全兜底 + 卸载停服务 + 看门狗 + DTBO 校验绑定与清单刷新 + 2S/串联标注补齐 + 安装更新时 DTBO 已一致则跳过重复写入；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.2.2-ace6.40**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.2.3-ace6.41**。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现，是把两个社区项目的思路和代码合并到 PLQ110 上的个人适配。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -69,8 +69,9 @@
 > v1.1.25 起 PPS 协议标签为 120（0x78），软件入口 10.95A；实际请求仍受适配器 APDO、CP 输入、CPA 功率与温度/IBAT 保护限制（11V 上限由出厂 DTSI `target_vbus_mv=11000` + 驱动 clamp 保证）。
 > UFCS 三方实际功率还取决于适配器 APDO；普通三方 UFCS 头通常只有 44W。
 
-## v1.2.2-ace6.40 变更摘要
+## v1.2.3-ace6.41 变更摘要
 
+- **安装更新不重复刷分区**：`customize.sh` 在 `prof apply` 前先读 `prof list` 的 `pending`；分区内容已与配置一致时跳过写入（仅更新模块/配置）；分区不可读或确有差异才写。开机服务只读检测，不写 dtbo。
 - **UI 自适应同步**：页面/卡片/仪表/状态格/表单按 `clamp()` 流式缩放，窄屏 380 以下收紧；开关点击热区扩大；键盘 `:focus-visible` 轮廓、触摸设备不显示轮廓；`pre`/日志限制高度滚动；移除弹层背景模糊以减轻 WebView 负担。
 - **功能说明与确认**：功能页开关显示说明文字与“默认关”标签；`fake_temp`、`lock_votes`、`batt_therm`、`ddrc`、`rm_lcf`、`cv_daemon` 开启前二次确认；unthrottle 的 `SCREEN_RELAX`/`THERMAL_RELAX`/`STOP_HORAE` 开启前二次确认；`ENABLE=0` 时给出提示。
 - **2S / 串联标注补齐**：电压/功率/关机电压按 2S 显示并标注估算；电流与容量标注“串联（不×2）”；监控横幅、曲线、电池信息统一；图表按实际像素设置 viewBox，窄屏文字不再被横向压扁。

@@ -330,18 +330,27 @@ esac
 
 # --------------------------------------------------------- 应用 ---------
 if [ "$apply_needed" -eq 1 ]; then
-    ui_nl
-    ui_print "  正在应用，请勿关机..."
-    if ! show $O prof apply; then
+    # 先看分区实际内容与配置是否已经一致；一致就不再写 dtbo（更新模块时不重复刷分区）
+    LIST_JSON="$($O --json prof list 2>/dev/null)"
+    PENDING_N="$(printf '%s' "$LIST_JSON" | grep -o '"pending":true' | wc -l | tr -d ' ')"
+    if printf '%s' "$LIST_JSON" | grep -q '"sections":' && [ "${PENDING_N:-0}" -eq 0 ]; then
         ui_nl
-        ui_print "  应用未成功，dtbo 保持原样。"
-        ui_print "  可在 WebUI 里关掉上面提示的功能后重试。"
+        ui_print "  dtbo 已是当前配置对应的内容，跳过写入（不重复刷分区）"
         apply_needed=0
-    elif [ -f "$MODPATH/bin/dtbo-guard.sh" ]; then
-        if sh "$MODPATH/bin/dtbo-guard.sh" refresh >/dev/null 2>&1; then
-            ui_print "  已刷新 DTBO 备份 SHA256 清单"
-        else
-            ui_print "  警告：DTBO 备份 SHA256 清单刷新失败；还原前会再次校验备份"
+    else
+        ui_nl
+        ui_print "  正在应用，请勿关机..."
+        if ! show $O prof apply; then
+            ui_nl
+            ui_print "  应用未成功，dtbo 保持原样。"
+            ui_print "  可在 WebUI 里关掉上面提示的功能后重试。"
+            apply_needed=0
+        elif [ -f "$MODPATH/bin/dtbo-guard.sh" ]; then
+            if sh "$MODPATH/bin/dtbo-guard.sh" refresh >/dev/null 2>&1; then
+                ui_print "  已刷新 DTBO 备份 SHA256 清单"
+            else
+                ui_print "  警告：DTBO 备份 SHA256 清单刷新失败；还原前会再次校验备份"
+            fi
         fi
     fi
 fi
