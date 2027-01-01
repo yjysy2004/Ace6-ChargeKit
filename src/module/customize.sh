@@ -333,7 +333,7 @@ up)
     ui_nl
     ui_print "  推荐配置将启用:"
     ui_print "    PD/QC 27W"
-    ui_print "    UFCS 120W 与 PPS 10.95A"
+    ui_print "    UFCS 120W 与 PPS 原厂 55W"
     ui_print "    显示真实电量"
     ui_print "  保持原厂: LCF、深放降容、温控、FCC"
     ui_print "  不启用: 温度墙、温度伪装、恒压守护、系统限流锁定；不改 HMBIRD 调度版本标记"

@@ -63,11 +63,10 @@ assert "curr_max_ma = <10950>" in ufcs
 assert "input_curr_max_ma = <0x2ac6 0x00>" in ufcs
 assert "ufcs_strategy_normal_current = <10950>" in ufcs
 assert "ufcs_over_high_or_low_current = <10950>" in ufcs
-assert "pps_strategy_normal_current = <10950>" in ufcs
-assert "pps_over_high_or_low_current = <6500>" in ufcs, "PPS high/low temp fallback must stay 6500"
-assert "pps_strategy_high_current = <6500 6500 6500 6500 6500 6500>" in ufcs, "PPS high-temp strategy caps must stay 6500"
-assert "pps_ibat_over_third = <6500>" in ufcs and "pps_ibat_over_oplus = <6500>" in ufcs, "PPS IBAT protection must stay 6500"
-assert "protocol_list = <0x04 0x78 0x03 0x78 0x02 0x78 0x01 0x1b 0x05 0x1b>" in ufcs, "PPS protocol tag 120W, UFCS/PD/QC unchanged"
+assert "node     &oplus_pps_charge" not in ufcs, "Ace6 PPS must stay factory 55W (no PPS node overrides)"
+assert "pps_" not in ufcs, "PPS override fields must be gone (Ace6 PPS back to factory 55W)"
+assert "protocol_list = <0x04 0x78 0x03 0x78 0x02 0x37 0x01 0x1b 0x05 0x1b>" in ufcs, "PPS tag 55W; UFCS/PD/QC unchanged"
+assert "0x02 0x78" not in ufcs, "PPS 120W tag must be gone"
 assert "target_vbus" not in ufcs and "pps_max_volt" not in ufcs, "11V cap is factory DTSI/driver; do not invent/override"
 assert "ufcs_full_" not in ufcs and "pps_full_" not in ufcs, "full voltage must stay stock"
 

@@ -785,7 +785,7 @@ const FEATURE_DESC = {
   lock_votes: '解除系统充电限流（非开屏开关）：锁定系统下发的充电限流；开屏解限请用 unthrottle 的 SCREEN_RELAX，建议保持关闭',
   cv_daemon: '恒压涓流守护：UFCS 与 PPS 快充到末段时按恒压目标逐步收流，判满后结束快充',
   pdqc_27w: 'PD/QC 27W（3A）：仅放宽 PD/QC 输入上限；UFCS/PPS/VOOC、FCC 和温控保持原厂',
-  ufcs120_pps65: 'UFCS 120W/10.95A 与 PPS 10.95A：实际受 APDO/CP/CPA/温控限制；不改满电电压和温控',
+  ufcs120_pps65: 'UFCS 120W/10.95A；PPS 保持原厂 55W/5A（不覆盖 PPS 节点）；不改满电电压和温控（规则 ID 沿用旧名）',
   batt_therm: '温度墙抬高到 48/53 摄氏度：需配合温度伪装才会走到 53 度档',
   soc_smooth: '显示真实电量（soc 平滑/实际电量）',
 };

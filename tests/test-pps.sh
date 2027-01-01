@@ -18,22 +18,18 @@ def sec(name):
 u = sec("ufcs120_pps65"); pd = sec("pdqc_27w")
 def must(x, msg):
     assert x, msg
-# PPS software entry raised to 10950; protections remain 6500
-must("curr_max_ma = <10950>" in u, "PPS curr_max_ma should be 10950")
-must("pps_strategy_normal_current = <10950>" in u, "PPS normal current should be 10950")
-must("pps_over_high_or_low_current = <6500>" in u, "PPS high/low temp fallback must stay 6500")
-must("pps_strategy_high_current = <6500 6500 6500 6500 6500 6500>" in u, "PPS high-temp strategy caps must stay 6500")
-must("pps_ibat_over_third = <6500>" in u, "PPS IBAT third must stay 6500")
-must("pps_ibat_over_oplus = <6500>" in u, "PPS IBAT oplus must stay 6500")
-must("protocol_list = <0x04 0x78 0x03 0x78 0x02 0x78 0x01 0x1b 0x05 0x1b>" in u, "PPS tag 120W; UFCS/PD/QC pairs unchanged")
-must("0x02 0x55" not in u, "old PPS 85W tag must be gone")
+# Ace6 PPS stays at factory 55W/5A: no PPS node overrides, PPS tag 55W
+must("node     &oplus_pps_charge" not in u, "PPS node must not be overridden")
+must("pps_" not in u, "PPS override fields must be gone")
+must("protocol_list = <0x04 0x78 0x03 0x78 0x02 0x37 0x01 0x1b 0x05 0x1b>" in u, "PPS tag 55W; UFCS/PD/QC pairs unchanged")
+must("0x02 0x78" not in u, "PPS 120W tag must be gone")
 must("target_vbus" not in u and "pps_max_volt" not in u, "11V cap is factory DTSI/driver; do not invent/override")
 # UFCS / PD / QC must be untouched
-must("curr_max_ma = <10950>" in u and "ufcs_strategy_normal_current = <10950>" in u, "UFCS current unchanged")
+must("node     &oplus_ufcs_charge" in u and "curr_max_ma = <10950>" in u and "ufcs_strategy_normal_current = <10950>" in u, "UFCS current unchanged")
 must("pd-iclmax-ma = <3000>" in pd and "qc-iclmax-ma = <3000>" in pd, "PD/QC current unchanged")
 must("input-power-mw = <2500 2500 7500 10000 15000 27000 27000>" in pd, "PD/QC power table unchanged")
 must("protocol_list" not in pd, "PD/QC must not override shared protocol_list")
-print("PPS static constraints: OK")
+print("PPS 55W / UFCS static constraints: OK")
 PY
 [ "$fail" -eq 0 ] && ok || bad "PPS static constraints"
 
