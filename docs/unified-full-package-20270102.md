@@ -27,7 +27,7 @@ profiles/ unthrottle/ lib/ META-INF/ LICENSE NOTICE.md licenses/GPL-2.0.txt
 
 - 完整版启动流程：`service.sh` 按 `engine_policy` 选择模式；`coexist` 写全量静态规则，`kernel/engine` 视情况还原 dtbo；随后 `exec engine/service.sh` 拉起内置引擎（带 `ACE6_EMBEDDED_ENGINE=1`）。`dtbo` 纯分区模式不拉起引擎。
 - 引擎自身仍是自包含目录：`MODDIR=<模块>/engine`，配置 `engine/cvchg.conf`、日志 `engine/logs/`、ko 在 `engine/bin/ko/`；`bin/cvchg` 转发脚本让引擎 WebUI 的 `MODDIR/bin/cvchg webui` 调用可用。
-- 内置引擎 WebUI 的 `DEFAULT_MODULE_DIR` 在构建时改写为 `/data/adb/modules/ace6_charge_kit`；ChargeKit 顶部新增「引擎」入口（`engine/index.html`），引擎页底部有「返回 ChargeKit」。
+- 内置引擎 WebUI 不再是单独页面：构建脚本 `scripts/embed-engine-ui.py` 把引擎 DOM 注入主界面 `#view-engine > #engine-root`（ChargeKit 导航新增「引擎」标签，内含引擎总览/调参/诊断三页），引擎 CSS 全部加 `#engine-root` 前缀隔离，引擎 `toast` 重命名 `cvToast` 避免与 ChargeKit 冲突；`DEFAULT_MODULE_DIR` 改写为 `/data/adb/modules/ace6_charge_kit`。引擎 `webroot/index.html` 不再随包发布。
 - **不再单独发布纯引擎 ZIP**：完整版自动识别越狱/临时 root / BL 未解锁（不写 dtbo，直接走内置引擎）；若系统里仍残留旧的独立 cvchg 模块，内置/独立引擎有互斥让位逻辑避免双引擎（日志 `engine-yield.log`），建议卸载旧 cvchg。历史 v1.4.x 发布页的独立引擎包仅配套旧版完整版（旧完整版不含引擎），新用户无需下载。
 - 构建：`ENGINE_RUST_BIN=<cvchg> ENGINE_KO_DIR=<5 ko 目录> bash build.sh`（缺引擎二进制会报错，防止再产出「无引擎的完整版」）；`SKIP_ENGINE=1` 仅用于 CI 打包结构测试。`engine-build.yml` 的 pack job 产出完整版 + Lite 两套 ZIP（不再产出/发布独立引擎包；Rust/ko artifact 仅作为完整版输入）。
 

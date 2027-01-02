@@ -1,6 +1,6 @@
 id=ace6_charge_kit
 name=Ace6 充电模块
-version=v1.5.0-ace6.63
-versionCode=67
+version=v1.5.1-ace6.64
+versionCode=68
 author=yjysy2004
 description=Ace6 充电模块完整版：内置 GPL 引擎（aapplle/op13-cvchg v2.6.0-beta.1 fork，GPL-2.0-only；5 KMI ko + PD/QC 27W 钩子；曲线/温控/解码/诊断）+ dtbo 规则（PD/QC 27W + UFCS 120W + PPS 10.95A）；三模式默认 coexist（分区全量静态 + 内核动态辅助）/纯 dtbo/纯引擎；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle

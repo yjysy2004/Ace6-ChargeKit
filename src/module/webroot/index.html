@@ -18,7 +18,6 @@
     </div>
     <div class="top-act">
       <span class="chip">COUI</span>
-      <a id="engine-ui" class="ghost round" href="engine/index.html" style="text-decoration:none" title="GPL 引擎控制台（曲线/温控/解码/诊断）">引擎</a>
       <button id="refresh" class="ghost round" type="button" aria-label="刷新">刷新</button>
     </div>
   </header>
@@ -35,6 +34,7 @@
     <button class="tab is-on" data-view="monitor" type="button">监控</button>
     <button class="tab" data-view="features" type="button">功能</button>
     <button class="tab" data-view="charge" type="button">恒压</button>
+    <button class="tab" data-view="engine" type="button">引擎</button>
     <button class="tab" data-view="system" type="button">系统</button>
     <button class="tab" data-view="about" type="button">关于</button>
   </nav>
@@ -232,6 +232,11 @@
         </p>
         <p class="hint">完整条款见项目仓库的 README 免责声明一节。</p>
       </div>
+    </section>
+
+    <!-- 内置 GPL 引擎（构建时由 scripts/embed-engine-ui.py 注入完整 DOM；与主界面同一页面/导航） -->
+    <section id="view-engine" class="view">
+      <div id="engine-root"></div>
     </section>
   </main>
 

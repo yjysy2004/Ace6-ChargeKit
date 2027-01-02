@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.5.0-ace6.63`（**完整版统一包**：内置 GPL 引擎 + dtbo 规则 + 曲线/温控/诊断 UI；默认 coexist 分区全量静态 + 内核动态辅助；真机未验证）
+- 版本：`v1.5.1-ace6.64`（修复完整版安装后内置引擎/脚本无执行权限；引擎 UI 内嵌为主界面「引擎」标签，不再单独开页；真机反馈修复版）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.5.0-ace6.63（完整版，内置 GPL 引擎）与 v1.5.0-lite-ace6.63（Lite，纯 dtbo）**，同一 Release 页；**不再单独发布纯引擎 ZIP**（完整版已包含全部引擎功能并自动识别越狱/临时 root/BL；历史 v1.4.x 页的引擎包仅配套旧版完整版，新用户不用下）。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.5.1-ace6.64（完整版，内置 GPL 引擎）与 v1.5.1-lite-ace6.64（Lite，纯 dtbo）**，同一 Release 页；**不再单独发布纯引擎 ZIP**（完整版已包含全部引擎功能并自动识别越狱/临时 root/BL；历史 v1.4.x 页的引擎包仅配套旧版完整版，新用户不用下）。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -144,7 +144,7 @@
 - 当前运行期**只支持 PLQ110（Ace 6）**；Ace 6 的现行参数（PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A、协议与温度策略等）保持当前设定，不再按“PPS 压回 55W”调整。
 - 其他机型：当前不写入任何规则，维持原厂。以后扩展多机型时，**只允许 QC/PD 与 PPS 55W 两项通用调整，其余全部维持原厂**（不套用 Ace 6 的 UFCS 120W/PPS 10.95A/策略表/温控等参数）。
 - 参考数据（均不参与运行期）：`docs/device-matrix-cvchg-v2.4.2-reference.md`（cvchg 59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”规则。
-- **多机型入口**：ChargeKit dtbo 规则仍只维护 PLQ110；多机型与运行时自动标定由完整版内置的 GPL 引擎（`engine/`，cvchg fork；`engine/ACE6-FORK.md`）承担。BL 解锁 + root 默认 coexist：分区静态规则 + 引擎动态辅助；引擎 UI 在 WebUI 顶部「引擎」按钮（`webroot/engine/`，含曲线/温控/诊断/解码）。Lite 仍是纯 dtbo、不含引擎。
+- **多机型入口**：ChargeKit dtbo 规则仍只维护 PLQ110；多机型与运行时自动标定由完整版内置的 GPL 引擎（`engine/`，cvchg fork；`engine/ACE6-FORK.md`）承担。BL 解锁 + root 默认 coexist：分区静态规则 + 引擎动态辅助；引擎 UI 已内嵌为 WebUI 主界面的「引擎」标签（含总览/调参/诊断、曲线/温控/解码，构建时注入同一页面，CSS 作用域 `#engine-root`）。Lite 仍是纯 dtbo、不含引擎。
 
 ## 多环境自动匹配
 

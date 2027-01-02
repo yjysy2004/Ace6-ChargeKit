@@ -1755,6 +1755,16 @@ function afterPaint(fn) {
   }
 }
 
+/* 内置引擎视图按可用高度铺满，避免与新导航/底栏重叠 */
+function fitEngineView() {
+  const v = $('#view-engine');
+  if (!v || !v.classList.contains('is-on')) return;
+  const top = Math.max(0, v.getBoundingClientRect().top);
+  const h = Math.max(360, window.innerHeight - top - 12);
+  v.style.height = h + 'px';
+}
+window.addEventListener('resize', () => { if (S.view === 'engine') fitEngineView(); });
+
 function showView(view) {
   $$('.tab').forEach((x) => x.classList.toggle('is-on', x.dataset.view === view));
   $$('.view').forEach((x) => x.classList.toggle('is-on', x.id === 'view-' + view));
@@ -1765,6 +1775,10 @@ function showView(view) {
     return;
   }
   stopPolling();
+  if (view === 'engine') {
+    afterPaint(() => { if (S.view === 'engine') fitEngineView(); });
+    return;
+  }
   afterPaint(() => {
     if (S.view !== view) return;
     if (view === 'features') {

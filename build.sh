@@ -50,29 +50,10 @@ if [ "$HAVE_ENGINE" = "1" ]; then
     chmod 0755 "$ED/bin/cvchg"
     cp -f "$ENGINE_KO_DIR"/*.ko "$ED/bin/ko/"
     chmod 0755 "$ED/bin/pdqc-watch.sh" "$ED/bin/webui.sh" "$ED/service.sh" "$ED/post-fs-data.sh" "$ED/uninstall.sh" 2>/dev/null || true
-    # Engine WebUI is exposed from the full module's webroot at webroot/engine/.
-    mkdir -p "$STAGE/webroot/engine"
-    cp -a "$ENG/webroot/." "$STAGE/webroot/engine/"
-    python3 - "$STAGE/webroot/engine/js/constants.js" <<'PY'
-import sys
-from pathlib import Path
-p = Path(sys.argv[1]); s = p.read_text(encoding='utf-8')
-s = s.replace('var DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg";',
-              'var DEFAULT_MODULE_DIR = "/data/adb/modules/ace6_charge_kit";')
-p.write_text(s, encoding='utf-8')
-PY
-    python3 - "$STAGE/webroot/engine/index.html" <<'PY'
-import sys
-from pathlib import Path
-p = Path(sys.argv[1]); s = p.read_text(encoding='utf-8')
-if 'id="backToChargeKit"' not in s:
-    link = ('<a id="backToChargeKit" href="../index.html" '
-            'style="position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);'
-            'z-index:9999;background:rgba(0,0,0,.58);color:#fff;padding:6px 12px;'
-            'border-radius:999px;font-size:13px;text-decoration:none">返回 ChargeKit</a>\n')
-    s = s.replace('</body>', link + '</body>')
-    p.write_text(s, encoding='utf-8')
-PY
+    # Embed engine UI into the ChargeKit page (same webroot/navigation; no separate engine page).
+    python3 "$ROOT/scripts/embed-engine-ui.py" \
+        "$STAGE/webroot/index.html" "$ENG/webroot/index.html" "$ENG/webroot/style.css" \
+        "$ENG/webroot/js" "$STAGE"
 fi
 
 chmod 0755 "$STAGE/bin/obk" "$STAGE/bin/engine-status.sh" "$STAGE/bin/engine-policy.sh" \
@@ -85,9 +66,14 @@ chmod 0755 "$STAGE/bin/obk" "$STAGE/bin/engine-status.sh" "$STAGE/bin/engine-pol
 if [ "$HAVE_ENGINE" = "1" ]; then
     [ -x "$STAGE/engine/bin/cvchg" ] || { echo "error: embedded engine binary missing" >&2; exit 1; }
     ls "$STAGE/engine/bin/ko"/*.ko >/dev/null 2>&1 || { echo "error: embedded ko missing" >&2; exit 1; }
-    [ -f "$STAGE/webroot/engine/index.html" ] || { echo "error: embedded engine webroot missing" >&2; exit 1; }
+    [ -f "$STAGE/webroot/engine/js/main.js" ] && [ -f "$STAGE/webroot/engine/engine.css" ] || {
+        echo "error: embedded engine UI assets missing" >&2; exit 1; }
     grep -q 'DEFAULT_MODULE_DIR = "/data/adb/modules/ace6_charge_kit"' "$STAGE/webroot/engine/js/constants.js" || {
-        echo "error: embedded engine webroot module dir not patched" >&2; exit 1; }
+        echo "error: embedded engine UI default module dir not patched" >&2; exit 1; }
+    grep -q 'id="engine-root"' "$STAGE/webroot/index.html" && grep -q 'id="tab-overview"' "$STAGE/webroot/index.html" && grep -q 'engine/js/main.js' "$STAGE/webroot/index.html" || {
+        echo "error: engine UI not embedded into ChargeKit index.html" >&2; exit 1; }
+    grep -q 'id="cvToast"' "$STAGE/webroot/index.html" || { echo "error: engine toast id not renamed" >&2; exit 1; }
+    [ ! -f "$STAGE/webroot/engine/index.html" ] || { echo "error: separate engine page must not be shipped" >&2; exit 1; }
     [ -f "$STAGE/engine/cvchg.conf" ] || { echo "error: embedded engine config missing" >&2; exit 1; }
 fi
 (cd "$STAGE" && zip -qr "$OUT" .)

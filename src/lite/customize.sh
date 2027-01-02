@@ -128,6 +128,15 @@ finish_install() {
     cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.bak" 2>/dev/null
     set_perm_recursive "$MODPATH" 0 0 0755 0644
     set_perm "$OBK" 0 0 0755
+    for f in customize.sh service.sh post-fs-data.sh uninstall.sh \
+             bin/cvchg bin/engine-status.sh bin/engine-policy.sh bin/coexist-apply.sh \
+             bin/protocol-detect.sh bin/dtbo-guard.sh \
+             unthrottle/service.sh unthrottle/watchdog.sh unthrottle/action.sh \
+             unthrottle/uninstall.sh unthrottle/ui-config.sh \
+             engine/service.sh engine/post-fs-data.sh engine/uninstall.sh \
+             engine/bin/cvchg engine/bin/pdqc-watch.sh engine/bin/webui.sh; do
+        [ -f "$MODPATH/$f" ] && set_perm "$MODPATH/$f" 0 0 0755
+    done
     : > "$MODPATH/installed"      # 开机脚本据此确认安装流程走完了
 }
 

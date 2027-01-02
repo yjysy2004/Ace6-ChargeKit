@@ -1,3 +1,10 @@
+# v1.5.1-ace6.64（修复完整版安装后引擎/脚本无可执行权限）
+
+- 修复 `finish_install` 把 engine/bin/cvchg、pdqc-watch.sh、bin/cvchg、各脚本设成 0644 导致内置引擎不启动；显式恢复 0755。
+- 完整版与 Lite 重编；真机反馈修复版。
+
+---
+
 # v1.5.0-ace6.63（完整版统一包：内置 GPL 引擎）
 
 - 完整版内置 GPL 引擎（Rust + 5 KMI ko + 曲线/温控/诊断 UI），WebUI 增加「引擎」入口；独立纯引擎继续保留并自动让位。
