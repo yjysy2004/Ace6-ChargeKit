@@ -19,7 +19,7 @@ for f in engine/bin/cvchg engine/bin/ko/6.6-android15-8-4k.ko engine/bin/ko/6.18
     printf '%s\n' "$L" | grep -q " $f$" || { echo "FAIL: unified zip missing $f" >&2; exit 1; }
 done
 unzip -q "$Z" -d "$T/x"
-grep -q 'DEFAULT_MODULE_DIR = "/data/adb/modules/ace6_charge_kit"' "$T/x/webroot/engine/js/constants.js" || { echo "FAIL: embedded engine UI default dir not patched" >&2; exit 1; }
+grep -q 'DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg"' "$T/x/webroot/engine/js/constants.js" || { echo "FAIL: embedded engine UI default dir not patched" >&2; exit 1; }
 grep -q 'id="engine-root"' "$T/x/webroot/index.html" || { echo "FAIL: engine root missing in main page" >&2; exit 1; }
 grep -q 'id="tab-overview"' "$T/x/webroot/index.html" || { echo "FAIL: engine DOM not embedded in main page" >&2; exit 1; }
 grep -q 'id="cvToast"' "$T/x/webroot/index.html" || { echo "FAIL: engine toast id not renamed" >&2; exit 1; }

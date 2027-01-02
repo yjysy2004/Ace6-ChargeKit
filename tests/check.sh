@@ -20,8 +20,8 @@ else
 fi
 
 echo "== module identity =="
-grep -qx 'id=ace6_charge_kit' "$MOD/module.prop" || fail "module id"
-grep -qx 'name=Ace6 充电模块' "$MOD/module.prop" || fail "module name"
+grep -qx 'id=cvchg' "$MOD/module.prop" || fail "module id"
+grep -qx 'name=Ace6 充电引擎（ChargeKit 完整版）' "$MOD/module.prop" || fail "module name"
 grep -qx 'author=yjysy2004' "$MOD/module.prop" || fail "module author"
 grep -qE '^version=v[0-9]+\.[0-9]+\.[0-9]+-ace6\.[0-9]+$' "$MOD/module.prop" || fail "module version"
 grep -qE '^versionCode=[0-9]+$' "$MOD/module.prop" || fail "module versionCode"

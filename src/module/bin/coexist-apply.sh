@@ -1,9 +1,9 @@
 #!/system/bin/sh
 # coexist 模式：在引擎运行的同时，按配置把全量静态规则写入 dtbo（PD/QC 27W、UFCS/PPS、soc_smooth 及用户开启项）。
 # 用法：sh coexist-apply.sh apply | revert | status
-# 前提：/data/adb/modules/ace6_charge_kit/engine_policy = coexist；BL unlocked、非越狱。
+# 前提：/data/adb/modules/cvchg/engine_policy = coexist；BL unlocked、非越狱。
 # 设备由 obk 运行时自动识别（不写死 --device），非支持机型会由 obk 拒绝。
-MODDIR=${MODDIR:-/data/adb/modules/ace6_charge_kit}
+MODDIR=${MODDIR:-/data/adb/modules/cvchg}
 OBK="$MODDIR/bin/obk"
 PROF="$MODDIR/profiles"
 DATA=/data/obk

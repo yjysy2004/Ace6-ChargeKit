@@ -10,6 +10,7 @@ ACE6_GETPROP="$T/getprop"
 ACE6_CVCHG_MODULE_DIR="$T/cvchg"
 mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"; : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
 export ACE6_GETPROP ACE6_CVCHG_MODULE_DIR
+export ACE6_CVCHG_SYSFS="$T/cvchg-sys"
 export ACE6_EMBEDDED_ENGINE_DIR="$T/no-embedded-engine"
 fail=0; n=0
 expect() { n=$((n+1)); if [ "$1" != "$2" ]; then echo "FAIL $3: got [$1] want [$2]"; fail=$((fail+1)); fi; }
@@ -44,6 +45,6 @@ if ! grep -q 'jailbreak_mode' "$ROOT/src/lite/lib/env.sh"; then echo "FAIL lite 
 if ! grep -q 'ENV="lite"' "$ROOT/src/lite/customize.sh"; then echo "FAIL lite installer ENV"; fail=$((fail+1)); fi
 if ! grep -q 'abort_clean "Lite 安装取消' "$ROOT/src/lite/customize.sh"; then echo "FAIL lite install must abort on gate"; fail=$((fail+1)); fi
 if grep -qE '假回锁|内核引擎接管|DTBO_WRITE_ALLOWED=' "$ROOT/src/lite/webroot/app.js"; then echo "FAIL lite UI still exposes full-engine wording"; fail=$((fail+1)); fi
-if grep -q 'v1.5.1-lite-ace6.64' "$ROOT/src/lite/module.prop" && grep -q '^id=ace6_charge_kit$' "$ROOT/src/lite/module.prop"; then :; else echo "FAIL lite module.prop"; fail=$((fail+1)); fi
+if grep -q 'v1.6.0-lite-ace6.65' "$ROOT/src/lite/module.prop" && grep -q '^id=ace6_charge_kit$' "$ROOT/src/lite/module.prop"; then :; else echo "FAIL lite module.prop"; fail=$((fail+1)); fi
 if [ "$fail" -ne 0 ]; then echo "lite tests: $fail failed"; exit 1; fi
 echo "lite tests: $n passed, 0 failed"

@@ -183,6 +183,10 @@ def main() -> int:
 #engine-root .app{height:100%;max-width:none;}
 #engine-root .edge-blur,#engine-root .busybar,#engine-root .coui-dock,#engine-root .sheet-mask,#engine-root .coui-toast{position:absolute;}
 #engine-root .edge-blur{max-width:none;}
+/* 引擎三页（总览/调参/诊断）已并入顶部导航；隐藏引擎自带底栏，避免双导航 */
+#engine-root .coui-dock{display:none !important;}
+#engine-root .tab-panel{padding-bottom:28px;}
+#engine-root .top-badge{max-width:52%;}
 """
     eng_out = out_root / "webroot" / "engine"
     (eng_out / "js").mkdir(parents=True, exist_ok=True)
@@ -198,7 +202,7 @@ def main() -> int:
             js = js.replace('$("toast")', '$("cvToast")')
         if name == "constants.js":
             js = js.replace('DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg"',
-                            'DEFAULT_MODULE_DIR = "/data/adb/modules/ace6_charge_kit"')
+                            'DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg"')
         (eng_out / "js" / name).write_text(js, encoding="utf-8")
     # inject stylesheet + scripts into index.html
     if 'href="engine/engine.css"' not in html:

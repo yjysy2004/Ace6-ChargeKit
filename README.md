@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.5.1-ace6.64`（修复完整版安装后内置引擎/脚本无执行权限；引擎 UI 内嵌为主界面「引擎」标签，不再单独开页；真机反馈修复版）
+- 版本：`v1.6.0-ace6.65`（模块统一为 `cvchg`，旧 `ace6_charge_kit` 安装后自动迁移/移除；引擎三页并入顶部导航「引擎/调参/诊断」；默认 coexist 下静态配置可写；修复引擎执行权限）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.5.1-ace6.64（完整版，内置 GPL 引擎）与 v1.5.1-lite-ace6.64（Lite，纯 dtbo）**，同一 Release 页；**不再单独发布纯引擎 ZIP**（完整版已包含全部引擎功能并自动识别越狱/临时 root/BL；历史 v1.4.x 页的引擎包仅配套旧版完整版，新用户不用下）。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.6.0-ace6.65（完整版，模块 ID `cvchg`，内置 GPL 引擎）与 v1.6.0-lite-ace6.65（Lite，纯 dtbo）**，同一 Release 页；**不再单独发布纯引擎 ZIP**（完整版已包含全部引擎功能并自动识别越狱/临时 root/BL；历史 v1.4.x 页的引擎包仅配套旧版完整版，新用户不用下）。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -29,7 +29,7 @@
 
 ## GPL 引擎模块（v2.6.0-beta.1-ace6.1，cvchg fork）
 
-- `engine/` 收编了 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg) `v2.6.0-beta.1`（GPL-2.0-only）源码，提供**多机型 + 运行时读取设备树/机型自动标定 + 最新连续 CC/CV 算法 + 曲线/温控/诊断/解码 UI**；完整版 ZIP 已把它内置在 `engine/` 子目录（合并成一个模块，ID `ace6_charge_kit`），不再要求另装 cvchg 模块；越狱/临时 root 也刷同一完整版，安装器与服务自动识别并切换到内置引擎（不写 dtbo）。
+- `engine/` 收编了 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg) `v2.6.0-beta.1`（GPL-2.0-only）源码，提供**多机型 + 运行时读取设备树/机型自动标定 + 最新连续 CC/CV 算法 + 曲线/温控/诊断/解码 UI**；完整版 ZIP 已把它内置在 `engine/` 子目录；**v1.6.0 起统一模块 ID 为 `cvchg`**（模块名「Ace6 充电引擎（ChargeKit 完整版）」，目录 `/data/adb/modules/cvchg`），不再要求另装 cvchg 模块；越狱/临时 root 也刷同一完整版，安装器与服务自动识别并切换到内置引擎（不写 dtbo）。旧版 `ace6_charge_kit` 安装后会在下次启动自动标记移除并迁移配置。
 - **互补融合**：本 fork 把 `pdqc_27w`（PD/QC 27W）接进引擎内核模块：看守从 OPLUS `battery_log` 读 `charge_type`，等待 ko 参数+控制器锁后工作，随引擎停止/禁用/卸载清 0；目标值由 `auto` 动态读取 `WIRED_ICL` 原厂 `SPEC_VOTER`——**原厂 <3000 才升到 3000，原厂 3000–5000 保持原厂（只升不降），>5000 上限 5000，读不到回退 3000**；只抬 `SPEC_VOTER`、跳过 500mA 升降压瞬态，其他既有 voter 仍由 Min 生效；所有机型默认开启（`/data/adb/modules/cvchg/pdqc_27w` 0 关闭 / 1 强制）。
 - 默认三模式：`coexist`（BL 解锁 + 永久 root：分区优先写全量静态规则，内核只做动态辅助）、`dtbo`（纯分区）、`engine`（纯引擎，临时越狱/BL 未解锁用）。Lite 禁止与引擎同装；切换模式见 `engine_policy`。
 - 引擎发布 ZIP 由本仓库源码构建（Rust `bin/cvchg` + 5 个 KMI `ko`）；`engine/src`、`engine/abi` 完整保留；详见 [engine/ACE6-FORK.md](engine/ACE6-FORK.md)。
@@ -55,7 +55,7 @@
 
 ## 本仓库改了什么
 
-- 重命名为 `Ace6 ChargeKit`，模块 ID：`ace6_charge_kit`，作者：`yjysy2004`。
+- 重命名为 `Ace6 ChargeKit`；历史模块 ID `ace6_charge_kit`，**v1.6.0 起统一模块 ID 为 `cvchg`**（Lite 仍为 `ace6_charge_kit`），作者：`yjysy2004`。
 - 在 PLQ110 规则中新增、并在默认配置中启用：
   - `pdqc_27w`：PD/QC 输入上限 3A（9V 下约 27W）；
   - `ufcs120_pps65`：UFCS 上限 10.95A（11V 下约 120W），PPS 软件上限 10.95A（v1.1.25；实际受 APDO/CP/CPA/温控限制），PPS 协议标签 120W，CP 输入上限 10.95A。
@@ -144,7 +144,7 @@
 - 当前运行期**只支持 PLQ110（Ace 6）**；Ace 6 的现行参数（PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A、协议与温度策略等）保持当前设定，不再按“PPS 压回 55W”调整。
 - 其他机型：当前不写入任何规则，维持原厂。以后扩展多机型时，**只允许 QC/PD 与 PPS 55W 两项通用调整，其余全部维持原厂**（不套用 Ace 6 的 UFCS 120W/PPS 10.95A/策略表/温控等参数）。
 - 参考数据（均不参与运行期）：`docs/device-matrix-cvchg-v2.4.2-reference.md`（cvchg 59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”规则。
-- **多机型入口**：ChargeKit dtbo 规则仍只维护 PLQ110；多机型与运行时自动标定由完整版内置的 GPL 引擎（`engine/`，cvchg fork；`engine/ACE6-FORK.md`）承担。BL 解锁 + root 默认 coexist：分区静态规则 + 引擎动态辅助；引擎 UI 已内嵌为 WebUI 主界面的「引擎」标签（含总览/调参/诊断、曲线/温控/解码，构建时注入同一页面，CSS 作用域 `#engine-root`）。Lite 仍是纯 dtbo、不含引擎。
+- **多机型入口**：ChargeKit dtbo 规则仍只维护 PLQ110；多机型与运行时自动标定由完整版内置的 GPL 引擎（`engine/`，cvchg fork；`engine/ACE6-FORK.md`）承担。BL 解锁 + root 默认 coexist：分区静态规则 + 引擎动态辅助；引擎 UI 已内嵌为 WebUI 主界面顶部导航的「引擎/调参/诊断」三页（曲线/温控/解码，构建时注入同一页面，CSS 作用域 `#engine-root`，隐藏引擎自带底栏）。Lite 仍是纯 dtbo、不含引擎。
 
 ## 多环境自动匹配
 
@@ -179,7 +179,7 @@ WebUI「功能」页的「开屏与温控解限」卡片提供：总开关 `ENAB
 安装后编辑：
 
 ```text
-/data/adb/modules/ace6_charge_kit/unthrottle/config.conf
+/data/adb/modules/cvchg/unthrottle/config.conf
 ```
 
 常用开关：
@@ -207,7 +207,7 @@ USB_TEMP_LIMIT=50
 - **仅 dtbo**：不包含 cvchg / 内核引擎切换，不提供“内核引擎接管”；不绑定内核版本/环境，不检查 stock/R2/uwu 白名单（任意内核只要 PLQ110 + dtbo 可读即可）。
 - **保留 BL + 越狱门禁**：BL 明确解锁才写 dtbo；BL 锁定/未知拒绝；保留 `KSU_LATE_LOAD` / `KSU_RUNTIME_MODE` 的越狱/临时 root 检测并拒绝。
 - **不要求刷本项目内核**，但需要 root（装模块、写 dtbo、unthrottle）。
-- **同一模块 ID `ace6_charge_kit`**：Lite 与全功能版二选一，安装 Lite 会替换全功能版，避免两个模块同时抢 dtbo/voter；配置/数据沿用 `/data/obk`。
+- **模块 ID**：完整版为 `cvchg`；Lite 仍为 `ace6_charge_kit`。两者不能同装：Lite 检测到 `/data/adb/modules/cvchg` 会拒绝安装/停止服务；建议只装一个。配置/数据沿用 `/data/obk`。
 - 功能与 UI 与 v1.4.4 共用（PD/QC 27W、UFCS 120W/PPS 10.95A、恒压、unthrottle、可视化门禁、左右滑页）；只去掉内核引擎/cvchg 与内核环境绑定。
 - **安装时门禁**：BL 未解锁/未知、或越狱/临时 root 命中时 Lite **直接拒绝安装**（不再出现“安装成功但页面弹门禁”）；界面也不再显示 full 版“假回锁/内核引擎/cvchg”字样。
 - 风险自担：Lite 不校验内核与 dtbo 是否匹配，也不检查 cvchg 是否运行；装过 cvchg/其他充电内核引擎的机器不要用 Lite，切回全功能版请卸载重装全功能 ZIP。
@@ -233,7 +233,7 @@ ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝�
   - `BL_SOURCE`：最终判定走的是 `cmdline`、`props` 还是 `none`（完全没有信息）。
   - `VB_STATE` 输出有效 vb 状态（cmdline vb 优先，没有 cmdline vb 时用属性；冲突为 unknown）；`FLASH_LOCKED` 输出**有效** lock 状态，与 `BL_STATE` 对齐（unlocked=0、locked=1、unknown=unknown），不是原始属性值。属性被伪装的迹象看 `PROPS_SPOOFED`。
 - **越狱临时 root**：`KSU_LATE_LOAD=1` 或 `KSU_RUNTIME_MODE=late-load|late_load|jailbreak`（KSU 系 LKM late-load）。`JAILBREAK=1/0` 只看这些标志，不用 BL 状态反推。
-- **cvchg**：`/sys/module/cvchg` 存在 → `CVCHG_STATE=running`；`/data/adb/modules/cvchg/bin/cvchg` 或 `bin/ko` 存在 → `installed`；否则 `missing`。
+- **cvchg**：`/sys/module/cvchg` 存在 → `CVCHG_STATE=running`；内置引擎目录 `<模块>/engine/bin/cvchg` 或 `bin/ko` 存在 → `installed`（独立旧模块 `cvchg-legacy` 仅兼容检测）；否则 `missing`。
   - 测试/排障可用 `ACE6_CMDLINE_FILE`、`ACE6_GETPROP`、`ACE6_CVCHG_MODULE_DIR`、`ACE6_CVCHG_SYSFS` 覆盖数据源；默认值就是真机路径。
 
 ### 自动选择（AUTO）规则
@@ -270,7 +270,7 @@ ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝�
 只读脚本，不写任何文件，总是 exit 0：
 
 ```sh
-sh /data/adb/modules/ace6_charge_kit/bin/engine-status.sh
+sh /data/adb/modules/cvchg/bin/engine-status.sh
 ```
 
 真机 BL 已解锁、无 cvchg 时类似：
@@ -312,12 +312,12 @@ BL_SOURCE=cmdline
   - [`docs/device-matrix-battery-kit-reference.md`](docs/device-matrix-battery-kit-reference.md)：battery-kit v1.0.2 的 8 机型/17 设备 ID 参数参考（上游无 LICENSE、未验证，不参与运行期）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”通用规则。Ace 6 当前参数不变。
 
 - cvchg 引擎本身**不写分区**；完整版已把引擎内置到同一模块的 `engine/` 子目录（开机由 `service.sh` 按模式拉起），GPL 源码在仓库 `engine/`；越狱/临时 root 也用同一完整版（自动识别），不再单独发布纯引擎 ZIP。
-- **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：**引擎策略开关**（2027-01-02 起）：`/data/adb/modules/ace6_charge_kit/engine_policy`，内容 `dtbo`（纯 dtbo）/ `kernel`（纯引擎，别名 `engine`）/ `coexist`（默认，引擎 + dtbo），改后需重启。
+- **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：**引擎策略开关**（2027-01-02 起）：`/data/adb/modules/cvchg/engine_policy`，内容 `dtbo`（纯 dtbo）/ `kernel`（纯引擎，别名 `engine`）/ `coexist`（默认，引擎 + dtbo），改后需重启。
 - `dtbo`（纯 dtbo）：全功能走 dtbo；引擎 `service.sh` 读到该策略且 ChargeKit 可写 dtbo 时**自行让位**（不加载 ko、不启动看守），避免双写 voter / DT 上限被引擎当 cap。纯引擎（无 ChargeKit 或 ChargeKit 被禁用）仍正常跑，供越狱/临时 root。
 - `kernel` / `engine`（纯引擎）：只要内置/外置引擎在（installed/running）就让位给引擎，ChargeKit 不写 dtbo；未检测到引擎也保持内核模式并提示重刷完整包，不偷偷退回 dtbo。若之前写过 dtbo，启动时会自动尝试还原为原厂（当前 boot 仍用旧 DT，需重启；失败会写日志提示）。
-- `coexist`（默认，引擎 + dtbo）：引擎照常运行；分区写**全量静态规则**（按配置：`src/module/profiles/PLQ110.rule` 的 PD/QC 27W、UFCS/PPS、soc_smooth，及用户开启的 rm_lcf/ddrc/batt_therm 等）；内核只做动态辅助（闭环、PI 温控、旁路、Mode A1、诊断）。**分区优先，内核辅助**：BL 已解锁 + 永久 root 时默认 coexist，启动按配置写入全量静态规则（内核不稳定时静态功能仍在）；内核 fork 的 `pdqc_cap_ma`（PD/QC 27W）与动态控制作为辅助叠加。手动 `sh /data/adb/modules/ace6_charge_kit/bin/coexist-apply.sh apply|revert|status`；WebUI 在此模式下允许“还原为原厂 dtbo”。需要 BL 已解锁、非越狱。**只有临时越狱或 BL 未解锁（不能写分区）才用纯引擎**。
+- `coexist`（默认，引擎 + dtbo）：引擎照常运行；分区写**全量静态规则**（按配置：`src/module/profiles/PLQ110.rule` 的 PD/QC 27W、UFCS/PPS、soc_smooth，及用户开启的 rm_lcf/ddrc/batt_therm 等）；内核只做动态辅助（闭环、PI 温控、旁路、Mode A1、诊断）。**分区优先，内核辅助**：BL 已解锁 + 永久 root 时默认 coexist，启动按配置写入全量静态规则（内核不稳定时静态功能仍在）；内核 fork 的 `pdqc_cap_ma`（PD/QC 27W）与动态控制作为辅助叠加。**默认不是纯内核模式**：`ENGINE_POLICY=coexist`；WebUI 显示「共存模式（分区优先）」并允许修改/应用 dtbo 静态项与还原（写 dtbo 后需重启让内核读取新 DT）；`unthrottle` 在 coexist 下不启动。手动 `sh /data/adb/modules/cvchg/bin/coexist-apply.sh apply|revert|status`。需要 BL 已解锁、非越狱。**只有临时越狱或 BL 未解锁（不能写分区）才自动走纯引擎**。
 - 协议识别：`bin/protocol-detect.sh` 读 `/proc/oplus-votable` 与 `/sys/class/oplus_chg`，输出 `wired/pdqc/ufcs/pps/svooc/recommend`；coexist 只在检测到有线基础（WIRED_ICL/电池节点）时写静态项；动态协议是否启用由引擎按实际协议/设备树自动决定。**智能阈值**：写入按规则表动态从原厂节点取值/按合理上限提升（如 PD/QC 3A、UFCS/PPS 10.95A）；内核看守的 PD/QC 目标同样读取原厂 SPEC_VOTER 后再决定是否提升，原厂已达标就保持不动。
-- 模式助手：`sh /data/adb/modules/ace6_charge_kit/bin/engine-policy.sh status|auto|set <dtbo|engine|kernel|coexist>`。`auto` 推荐规则：**临时越狱 / BL 未解锁 → 纯引擎（engine，不写 dtbo）**；**BL 已解锁 + 永久 root：有内置引擎 → coexist（分区优先，全量静态规则 + 内核动态辅助）**；仅当引擎缺失时才退到纯 dtbo；写入后重启生效；当前不会在开机时自动改用户的策略文件。
+- 模式助手：`sh /data/adb/modules/cvchg/bin/engine-policy.sh status|auto|set <dtbo|engine|kernel|coexist>`。`auto` 推荐规则：**临时越狱 / BL 未解锁 → 纯引擎（engine，不写 dtbo）**；**BL 已解锁 + 永久 root：有内置引擎 → coexist（分区优先，全量静态规则 + 内核动态辅助）**；仅当引擎缺失时才退到纯 dtbo；写入后重启生效；当前不会在开机时自动改用户的策略文件。
 - BL 锁定/越狱时仍由内核引擎接管（ChargeKit 无写权限），Lite 检测 cvchg 即拒绝/停用。想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
 - 临时 root（SukiSU LKM 活载）没有开机自启，这个不在本模块处理范围（暂不处理）；临时 root 下本模块只安装、不写 dtbo、不投票。
 - **属性伪装（oh_my_keymint 等）不再误判**：只 resetprop `ro.boot.verifiedbootstate` / `ro.boot.flash.locked` 成 green/1，而 `/proc/cmdline` 仍是 `oplusboot.verifiedbootstate=orange` 时，判 `unlocked` + `PROPS_SPOOFED=1`，继续走 dtbo；只有 cmdline 明确 green/锁定证据才判 `locked`（内核引擎模式）。`vendor.boot.verifiedbootstate` 不参与判定。

@@ -1,4 +1,4 @@
-# 完整版统一包（内置 GPL 引擎）v1.5.0-ace6.63
+# 完整版统一包（内置 GPL 引擎）v1.5.0 → v1.6.0-ace6.65
 
 ## 背景
 
@@ -7,7 +7,7 @@
 ## 包结构（完整版 ZIP）
 
 ```
-module.prop                 # id=ace6_charge_kit，版本 v1.5.0-ace6.63
+module.prop                 # id=cvchg，版本 v1.6.0-ace6.65（v1.6.0 起统一到引擎 ID；旧 ace6_charge_kit 自动迁移/移除）
 customize.sh / service.sh    # 一键安装；按 engine_policy 处理三模式
 post-fs-data.sh             # 转发 engine 的陈旧状态清理
 uninstall.sh                # 先撤 unthrottle，再调 engine/uninstall.sh
@@ -27,14 +27,14 @@ profiles/ unthrottle/ lib/ META-INF/ LICENSE NOTICE.md licenses/GPL-2.0.txt
 
 - 完整版启动流程：`service.sh` 按 `engine_policy` 选择模式；`coexist` 写全量静态规则，`kernel/engine` 视情况还原 dtbo；随后 `exec engine/service.sh` 拉起内置引擎（带 `ACE6_EMBEDDED_ENGINE=1`）。`dtbo` 纯分区模式不拉起引擎。
 - 引擎自身仍是自包含目录：`MODDIR=<模块>/engine`，配置 `engine/cvchg.conf`、日志 `engine/logs/`、ko 在 `engine/bin/ko/`；`bin/cvchg` 转发脚本让引擎 WebUI 的 `MODDIR/bin/cvchg webui` 调用可用。
-- 内置引擎 WebUI 不再是单独页面：构建脚本 `scripts/embed-engine-ui.py` 把引擎 DOM 注入主界面 `#view-engine > #engine-root`（ChargeKit 导航新增「引擎」标签，内含引擎总览/调参/诊断三页），引擎 CSS 全部加 `#engine-root` 前缀隔离，引擎 `toast` 重命名 `cvToast` 避免与 ChargeKit 冲突；`DEFAULT_MODULE_DIR` 改写为 `/data/adb/modules/ace6_charge_kit`。引擎 `webroot/index.html` 不再随包发布。
+- 内置引擎 WebUI 不再是单独页面，也不再是嵌套的第二套导航：构建脚本 `scripts/embed-engine-ui.py` 把引擎 DOM 注入主界面 `#view-engine > #engine-root`，顶部导航直接提供「引擎 / 调参 / 诊断」三个标签（对应引擎三页），引擎自带底栏隐藏；CSS 全部加 `#engine-root` 前缀隔离，引擎 `toast` 重命名 `cvToast`；`DEFAULT_MODULE_DIR` 改写为 `/data/adb/modules/cvchg`。引擎 `webroot/index.html` 不再随包发布。
 - **不再单独发布纯引擎 ZIP**：完整版自动识别越狱/临时 root / BL 未解锁（不写 dtbo，直接走内置引擎）；若系统里仍残留旧的独立 cvchg 模块，内置/独立引擎有互斥让位逻辑避免双引擎（日志 `engine-yield.log`），建议卸载旧 cvchg。历史 v1.4.x 发布页的独立引擎包仅配套旧版完整版（旧完整版不含引擎），新用户无需下载。
 - 构建：`ENGINE_RUST_BIN=<cvchg> ENGINE_KO_DIR=<5 ko 目录> bash build.sh`（缺引擎二进制会报错，防止再产出「无引擎的完整版」）；`SKIP_ENGINE=1` 仅用于 CI 打包结构测试。`engine-build.yml` 的 pack job 产出完整版 + Lite 两套 ZIP（不再产出/发布独立引擎包；Rust/ko artifact 仅作为完整版输入）。
 
 ## 数据兼容
 
-- 升级完整版：`customize.sh` 保留旧 `engine/cvchg.conf`、`engine/pdqc_27w`、`engine/devicepolicy.orig.xml` 和 `engine/logs/`（清理锁与瞬态），并可从旧独立 `/data/adb/modules/cvchg` 迁移同名配置；检测到独立 cvchg 模块时提示卸载以免重复。
-- 引擎配置文件位置从独立模块的 `cvchg.conf` 变为完整包内 `engine/cvchg.conf`；迁移逻辑已覆盖升级路径。
+- 升级迁移（v1.6.0 起）：新模块 ID `cvchg`；`customize.sh` 从旧 `/data/adb/modules/ace6_charge_kit`（或同 ID 旧安装）保留 `engine/cvchg.conf`、`engine/pdqc_27w`、`engine/devicepolicy.orig.xml`、`engine/logs/` 及 unthrottle 配置/state，安装完成后给旧 `ace6_charge_kit` 写 `remove`/`disable` 标记，下次启动由管理器移除，避免两套服务。
+- 引擎配置文件位置：统一模块内 `engine/cvchg.conf`；迁移逻辑已覆盖旧 `ace6_charge_kit` 与旧独立 cvchg 路径。
 
 ## 验证
 

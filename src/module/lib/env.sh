@@ -241,8 +241,8 @@ bl_detect() {
 # 避免把已禁用/待移除的 cvchg 当成内核引擎，导致 ChargeKit 永久让位且无退出路径。
 cvchg_detect() {
     _ck_cv_sys="${ACE6_CVCHG_SYSFS:-/sys/module/cvchg}"
-    _ck_cv_mod="${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg}"
-    _ck_root="${MODDIR:-/data/adb/modules/ace6_charge_kit}"
+    _ck_cv_mod="${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg-legacy}"
+    _ck_root="${MODDIR:-/data/adb/modules/cvchg}"
     _ck_emb="${ACE6_EMBEDDED_ENGINE_DIR:-$_ck_root/engine}"
     _ck_emb_has=0
     if [ -e "$_ck_emb/bin/cvchg" ] || [ -e "$_ck_emb/bin/ko" ]; then
@@ -263,7 +263,7 @@ cvchg_detect() {
     fi
 }
 
-# 策略开关：/data/adb/modules/ace6_charge_kit/engine_policy
+# 策略开关：/data/adb/modules/cvchg/engine_policy
 #   dtbo（纯 dtbo）  分区优先：全功能走 dtbo；引擎 service 启动时检测到本策略会自行让位。
 #   engine（纯引擎） 引擎优先：ChargeKit 不写 dtbo；cvchg 模块在（installed/running）就让位；
 #                    未装 cvchg 时保持内核模式并提示安装，不偷偷退回 dtbo。别名 kernel。
@@ -275,7 +275,7 @@ engine_policy_read() {
     if [ -n "${ACE6_ENGINE_POLICY:-}" ]; then
         _ep="$ACE6_ENGINE_POLICY"
     else
-        _epf="${ACE6_ENGINE_POLICY_FILE:-${MODDIR:-/data/adb/modules/ace6_charge_kit}/engine_policy}"
+        _epf="${ACE6_ENGINE_POLICY_FILE:-${MODDIR:-/data/adb/modules/cvchg}/engine_policy}"
         if [ -f "$_epf" ]; then
             _v="$(head -n 1 "$_epf" 2>/dev/null | tr -d '[:space:]')"
             case "$_v" in dtbo|kernel|engine|coexist|engine+dtbo|both) _ep="$_v" ;; esac

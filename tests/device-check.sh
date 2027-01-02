@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # Read-only compatibility probe for OnePlus Ace 6 (PLQ110).
 # Run on the device; does not write any node or partition.
-MOD=/data/adb/modules/ace6_charge_kit
+MOD=/data/adb/modules/cvchg
 gprop() {
     if command -v getprop >/dev/null 2>&1; then getprop "$@"
     elif [ -x /system/bin/getprop ]; then /system/bin/getprop "$@"

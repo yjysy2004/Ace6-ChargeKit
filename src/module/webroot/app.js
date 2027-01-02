@@ -3,7 +3,7 @@
  */
 'use strict';
 
-const MOD  = '/data/adb/modules/ace6_charge_kit';
+const MOD  = '/data/adb/modules/cvchg';
 const OBK  = MOD + '/bin/obk --profiles ' + MOD + '/profiles --root /data/obk';
 const POLL = 4000;
 const KEEP = 150;
@@ -658,7 +658,12 @@ function parseEngineStatus(r) {
 
 function engineAllowsWrite() {
   const e = S.engine;
-  return !!(e && e.ok && e.ENGINE === 'dtbo' && e.DTBO_WRITE_ALLOWED === '1');
+  if (!e || !e.ok) return false;
+  if (e.ENGINE === 'dtbo' && e.DTBO_WRITE_ALLOWED === '1') return true;
+  /* coexist（默认）：分区静态规则由开机服务写入，也允许在界面改静态项后应用（写 dtbo，重启生效）；
+     动态控制仍由内置引擎负责，unthrottle 不启动。 */
+  return e.ENGINE === 'kernel' && e.ENGINE_POLICY === 'coexist' &&
+    e.BL_STATE === 'unlocked' && String(e.JAILBREAK) === '0';
 }
 
 /* 还原只“写回原厂 dtbo”，不改变控制权：内核优先 + BL 可写 + 非越狱时允许，
@@ -718,10 +723,10 @@ function engineStatusText() {
   const tail = brief ? ' · ' + brief : '';
   if (e.ENGINE === 'kernel') {
     if (engineCvchgMissing()) return '内核引擎 · 未检测到 cvchg · 已禁用写入' + tail;
-    const mode = e.ENGINE_POLICY === 'coexist'
-      ? '引擎动态 + 分区静态规则（开机服务写入）'
-      : 'ChargeKit 不写 dtbo';
-    return '内核引擎 · cvchg ' + cvchgText(e) + ' · ' + mode + tail;
+    if (e.ENGINE_POLICY === 'coexist' && e.BL_STATE === 'unlocked' && String(e.JAILBREAK) === '0') {
+      return '共存模式（分区优先） · cvchg ' + cvchgText(e) + ' · 分区静态规则 + 引擎动态' + tail;
+    }
+    return '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo' + tail;
   }
   const cvNote = (e.CVCHG_STATE && e.CVCHG_STATE !== 'missing')
     ? ' · cvchg ' + cvchgText(e) + '（策略=' + (e.ENGINE_POLICY || 'coexist') + '）'
@@ -741,12 +746,10 @@ function engineGateMsg() {
   const e = S.engine;
   if (!e) return '正在检测引擎状态，暂时禁用写入。';
   if (!e.ok) return '引擎状态读取失败：已禁用' + ENGINE_LOCKED_ACTIONS + '，请重新检测。';
+  if (engineAllowsWrite()) return '';
   if (e.ENGINE === 'kernel') {
     if (engineCvchgMissing()) {
       return '内核引擎接管：未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
-    }
-    if (e.ENGINE_POLICY === 'coexist') {
-      return '内核引擎 + coexist：分区静态规则（全量、按配置）由开机服务写入；动态控制由 cvchg 负责，ChargeKit 不启动 unthrottle；功能切换/写入请用 coexist-apply.sh，还原 dtbo 可在本页进行。';
     }
     return '内核引擎接管：充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
   }
@@ -810,8 +813,18 @@ function renderEngine() {
   }
   if (e.ENGINE === 'kernel') {
     const missing = engineCvchgMissing();
-    const cur = e.KERNEL_ENGINE === 'cvchg' ? '当前使用内核引擎（cvchg）' : '当前使用内核引擎';
     const env = engineEnvText(e);
+    const coex = !missing && e.ENGINE_POLICY === 'coexist' &&
+      e.BL_STATE === 'unlocked' && String(e.JAILBREAK) === '0';
+    if (coex) {
+      showEngineBanner('ok', '共存模式（分区优先 + 引擎动态）', [
+        '分区静态规则：按配置由开机服务写入（PD/QC 27W、UFCS/PPS 等）；动态控制：内置 GPL 引擎（曲线/温控/旁路/诊断）。',
+        '功能页、应用/还原可用；改静态项后写 dtbo，重启让内核读取新 DT。unthrottle 不启动。',
+        env ? '环境：' + env : '',
+      ]);
+      return;
+    }
+    const cur = e.KERNEL_ENGINE === 'cvchg' ? '当前使用内核引擎（cvchg）' : '当前使用内核引擎';
     showEngineBanner(missing ? 'bad' : 'warn', '内核引擎接管中', [
       '原因：' + engineReasonText(e) + '。' + cur + '；cvchg 状态：' + cvchgText(e) + '。',
       missing ? '未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
@@ -1765,8 +1778,16 @@ function fitEngineView() {
 }
 window.addEventListener('resize', () => { if (S.view === 'engine') fitEngineView(); });
 
-function showView(view) {
-  $$('.tab').forEach((x) => x.classList.toggle('is-on', x.dataset.view === view));
+function showView(view, engineTab) {
+  if (view === 'engine') {
+    if (engineTab !== undefined && engineTab !== null && engineTab !== '') S.engineTab = String(engineTab);
+    if (S.engineTab === undefined || S.engineTab === null || S.engineTab === '') S.engineTab = '0';
+  }
+  $$('.tab').forEach((x) => {
+    const tabOn = x.dataset.view === view &&
+      (view !== 'engine' || String(x.dataset.engineTab || '0') === String(S.engineTab || '0'));
+    x.classList.toggle('is-on', tabOn);
+  });
   $$('.view').forEach((x) => x.classList.toggle('is-on', x.id === 'view-' + view));
   S.view = view;
   if (view === 'monitor') {
@@ -1776,6 +1797,9 @@ function showView(view) {
   }
   stopPolling();
   if (view === 'engine') {
+    if (window.CVCHG && window.CVCHG.main && typeof window.CVCHG.main.applyTab === 'function') {
+      window.CVCHG.main.applyTab(parseInt(S.engineTab || '0', 10) || 0);
+    }
     afterPaint(() => { if (S.view === 'engine') fitEngineView(); });
     return;
   }
@@ -1873,7 +1897,7 @@ function bindSwipe() {
 
 function bindTabs() {
   $$('.tab').forEach((t) => {
-    t.onclick = () => showView(t.dataset.view);
+    t.onclick = () => showView(t.dataset.view, t.dataset.engineTab);
   });
   $$('#chart-pick button').forEach((b) => {
     b.onclick = () => {
@@ -1889,6 +1913,7 @@ function bindTabs() {
 async function boot() {
   bindTabs();
   S.view = 'monitor';
+  if (S.engineTab === undefined) S.engineTab = '0';
   applyEngineGate();                     /* 引擎状态出来前先禁用写类控件，失败也不放开 */
   $('#refresh').onclick = refreshCurrent;
   const recheck = $('#engine-recheck');
@@ -1897,7 +1922,8 @@ async function boot() {
       const e = await loadEngine(true);
       if (!e || !e.ok) { toast('引擎状态读取失败'); return; }
       if (e.ENGINE === 'kernel') {
-        toast('内核引擎' + (engineCvchgMissing() ? ' · 未检测到 cvchg' : ' · cvchg ' + cvchgText(e)));
+        const coex = !engineCvchgMissing() && e.ENGINE_POLICY === 'coexist' && e.BL_STATE === 'unlocked' && String(e.JAILBREAK) === '0';
+        toast((coex ? '共存模式（分区优先）' : '内核引擎') + (engineCvchgMissing() ? ' · 未检测到 cvchg' : ' · cvchg ' + cvchgText(e)));
       } else {
         toast('DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写'));
       }

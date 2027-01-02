@@ -17,7 +17,7 @@ export CONF="$MODDIR/cvchg.conf"
 # ChargeKit 选择纯 dtbo（engine_policy=dtbo）且已完整安装、可写 dtbo（BL 已解锁、非越狱）时，
 # 引擎在启动阶段让位：不启动看守、不加载 ko/不控制节点。纯引擎（无 ChargeKit/未完成安装/被禁用）
 # 或其他策略（coexist/kernel/engine）时正常启动。
-_ck_dir="${ACE6_CHARGEKIT_DIR:-/data/adb/modules/ace6_charge_kit}"
+_ck_dir="${ACE6_CHARGEKIT_DIR:-/data/adb/modules/cvchg}"
 # 完整包已内置引擎时，独立 cvchg 模块不要再启动第二套（避免双引擎）。完整包内启动的实例
 # 会带 ACE6_EMBEDDED_ENGINE=1，不触发此让位。
 if [ "${ACE6_EMBEDDED_ENGINE:-0}" != "1" ] && [ -f "$_ck_dir/installed" ] && [ -x "$_ck_dir/engine/bin/cvchg" ]; then

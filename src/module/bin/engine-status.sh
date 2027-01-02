@@ -5,7 +5,7 @@
 #  按 KEY=VALUE 输出当前引擎选择与门禁变量，供安装日志、排障与 WebUI 读取。
 #  不写任何文件、不改任何系统状态；总是 exit 0。
 #
-#  用法：sh /data/adb/modules/ace6_charge_kit/bin/engine-status.sh
+#  用法：sh /data/adb/modules/cvchg/bin/engine-status.sh
 # ============================================================================
 
 SELF_DIR=${0%/*}

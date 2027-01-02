@@ -62,7 +62,9 @@ migrate_legacy_defaults_once() {
 preserve_runtime_data() {
     # ------------------------------------------------- 升级保留运行时数据 ----
     # 只复制旧模块的 unthrottle 配置/所有权状态/旧 .forced，不改 dtbo；用户配置另存 /data/obk 备份。
-    OLD_MODULE=/data/adb/modules/ace6_charge_kit
+    # 升级来源：优先当前同 ID 模块（cvchg），否则旧完整版 ace6_charge_kit
+    if [ -d /data/adb/modules/cvchg ]; then OLD_MODULE=/data/adb/modules/cvchg; else OLD_MODULE=/data/adb/modules/ace6_charge_kit; fi
+    LEGACY_MOD=/data/adb/modules/ace6_charge_kit
     RUNTIME_BACKUP="$DATA/unthrottle-config.conf"
     # 保留安装包内置安全默认，配置损坏/迁移失败时回退
     cp -f "$MODPATH/unthrottle/config.conf" "$MODPATH/unthrottle/config.conf.default" 2>/dev/null || true
@@ -92,6 +94,7 @@ preserve_runtime_data() {
     # 内置 GPL 引擎数据（完整包 engine/；兼容从独立 cvchg 模块迁移）
     ENG_OLD=""
     if [ -f "$OLD_MODULE/engine/cvchg.conf" ]; then ENG_OLD="$OLD_MODULE/engine"
+    elif [ -f "$LEGACY_MOD/engine/cvchg.conf" ]; then ENG_OLD="$LEGACY_MOD/engine"
     elif [ -f /data/adb/modules/cvchg/cvchg.conf ]; then ENG_OLD=/data/adb/modules/cvchg; fi
     if [ -n "$ENG_OLD" ] && [ "$ENG_OLD" != "$MODPATH/engine" ]; then
         mkdir -p "$MODPATH/engine/logs" 2>/dev/null
@@ -127,9 +130,7 @@ preserve_runtime_data() {
             fi
         fi
     fi
-    if [ -d /data/adb/modules/cvchg ] && [ "$OLD_MODULE" != "/data/adb/modules/cvchg" ]; then
-        ui_print "  提示：检测到独立 cvchg 模块；完整包已内置引擎，请卸载旧 cvchg 模块，避免两套引擎"
-    fi
+
     # v1.1.24 默认关闭开屏/温控解限：一次性迁移（标记存在后不再重跑，见函数说明）
     migrate_legacy_defaults_once
     # 配置版本迁移（schema 2）：校验、损坏回退安全默认、标记幂等；记录迁移结果
@@ -178,6 +179,12 @@ finish_install() {
              engine/bin/cvchg engine/bin/pdqc-watch.sh engine/bin/webui.sh; do
         [ -f "$MODPATH/$f" ] && set_perm "$MODPATH/$f" 0 0 0755
     done
+    # 旧完整版模块 ID 为 ace6_charge_kit；新统一模块 ID 为 cvchg。安装成功后标记旧模块下次启动移除，避免两套服务。
+    if [ -d /data/adb/modules/ace6_charge_kit ] && [ "/data/adb/modules/ace6_charge_kit" != "$MODPATH" ]; then
+        : > /data/adb/modules/ace6_charge_kit/remove 2>/dev/null || true
+        : > /data/adb/modules/ace6_charge_kit/disable 2>/dev/null || true
+        ui_print "  已标记旧模块 ace6_charge_kit 在下次启动移除（配置/数据已迁移到 cvchg）"
+    fi
     : > "$MODPATH/installed"      # 开机脚本据此确认安装流程走完了
 }
 

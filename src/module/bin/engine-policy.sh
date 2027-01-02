@@ -5,7 +5,7 @@
 #   BL 已解锁 + 永久 root（非越狱）：有 cvchg → coexist（分区优先，全量静态规则 + 内核动态辅助）
 #                                  无 cvchg → 纯 dtbo
 # 只改 engine_policy 文件，不写 dtbo；切换后需重启生效。
-MODDIR=${MODDIR:-/data/adb/modules/ace6_charge_kit}
+MODDIR=${MODDIR:-/data/adb/modules/cvchg}
 POLICY_FILE=${ACE6_ENGINE_POLICY_FILE:-$MODDIR/engine_policy}
 . "$MODDIR/lib/env.sh"
 cvchg_detect

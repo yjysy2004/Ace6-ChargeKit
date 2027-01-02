@@ -3,7 +3,7 @@
 # 独立纯引擎包的 bin/cvchg 是 Rust 二进制本体；完整包里这个是转发脚本。
 case "$0" in */*) _bdir=${0%/*} ;; *) _bdir=. ;; esac
 _ck=$(cd "$_bdir/.." 2>/dev/null && pwd)
-[ -n "$_ck" ] || _ck=/data/adb/modules/ace6_charge_kit
+[ -n "$_ck" ] || _ck=/data/adb/modules/cvchg
 _eng="${ACE6_EMBEDDED_ENGINE_DIR:-$_ck/engine}"
 if [ ! -x "$_eng/bin/cvchg" ]; then
     echo "cvchg: 内置 GPL 引擎不存在（$_eng/bin/cvchg）；请重新刷入完整包" >&2

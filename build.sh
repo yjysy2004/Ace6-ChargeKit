@@ -68,7 +68,7 @@ if [ "$HAVE_ENGINE" = "1" ]; then
     ls "$STAGE/engine/bin/ko"/*.ko >/dev/null 2>&1 || { echo "error: embedded ko missing" >&2; exit 1; }
     [ -f "$STAGE/webroot/engine/js/main.js" ] && [ -f "$STAGE/webroot/engine/engine.css" ] || {
         echo "error: embedded engine UI assets missing" >&2; exit 1; }
-    grep -q 'DEFAULT_MODULE_DIR = "/data/adb/modules/ace6_charge_kit"' "$STAGE/webroot/engine/js/constants.js" || {
+    grep -q 'DEFAULT_MODULE_DIR = "/data/adb/modules/cvchg"' "$STAGE/webroot/engine/js/constants.js" || {
         echo "error: embedded engine UI default module dir not patched" >&2; exit 1; }
     grep -q 'id="engine-root"' "$STAGE/webroot/index.html" && grep -q 'id="tab-overview"' "$STAGE/webroot/index.html" && grep -q 'engine/js/main.js' "$STAGE/webroot/index.html" || {
         echo "error: engine UI not embedded into ChargeKit index.html" >&2; exit 1; }
