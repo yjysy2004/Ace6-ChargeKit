@@ -1,0 +1,80 @@
+ChargeKit formal verification
+target commit: HEAD (resolved: 8a9b903); repo HEAD now: 8a9b903
+snapshot: /tmp/ck2-snapshot-c458fvn3
+==============================================================================
+
+### PD/QC kernel hook (cvchg.c) ###
+PASS H-SRC1: PDQC_TRANSIENT_MAX_MA == 800
+PASS H-SRC2: PDQC_CAP_MAX_MA == 5000
+PASS H-SRC3: freshness window is 3*HZ jiffies
+PASS H-SRC4: ko_abi bumped to 11 and Rust EXPECTED_KO_ABI matches
+PASS H-SRC5: pdqc_cap_ma is a module_param_cb with custom ops (0644)
+PASS H-SRC6: setter parses kstrtoint(val, 10, &v), accepts only 0 or 800..5000 (rejects 1..799, <0, >5000)
+PASS H-SRC16: pdqc_cap_ma is in Rust clear_kernel_hooks_opts cleanup list
+PASS H-SRC7: only pdqc_cap_set assigns pdqc_cap_ma/updated (init 0 only)
+PASS H-SRC8: getter only formats READ_ONCE(pdqc_cap_ma) plus newline
+PASS H-SRC9: only regs[3] is assigned in the pdqc block
+PASS H-SRC10: gate: cap>0, age<3*HZ, en bit0, exact SPEC_VOTER, exact WIRED_ICL
+PASS H-SRC11: raise condition: cur >= 800 && cur < pdqc_cap; cur=(int)(u32)regs[3]
+PASS H-SRC12: only WIRED_ICL target helper; length includes NUL terminator
+PASS H-SRC13: outside the pdqc block SPEC_VOTER appears only in MODULE_PARM_DESC
+PASS H-SRC14: full/svooc blocks match only CHG_FULL/WARM/VOOC clients/votables
+PASS H-SRC15: sysfs mode is 0644 and driver header includes jiffies.h
+PASS H1-H6: exhaustive hook model over 691488 combinations: 0 violations
+PASS H-OBS1: hook does not itself re-check cap<=5000 (depends on setter closure)
+PASS H7a: setter accepts exactly {0} U [800,5000] (rejects 1..799, <0, >5000); closure keeps cap in {0} U [800,5000]
+PASS H7b: rejected values (1..799, <0, >5000) leave cap/updated unchanged; watcher's shell clamp already excludes 1..799
+PASS H9: unsigned jiffies subtraction: age<3*HZ iff elapsed<3*HZ (wrap-safe for elapsed<2^63)
+PASS H10: concurrent pair reads: all outputs satisfy bounds/no-lowering/cap<=5000
+PASS H10b: stale-pair interleaving can raise once using the old cap after cap was set to 0 (e.g. old=3000, new=0; observed cap=3000, updated=new)
+  H10b example: cap_new=0 cap_obs=3000 upd_obs=2000 cur_raw=2999 out=3000
+PASS H11a: kstrtoint(val, 10): every shell-valid watcher target (including leading zeros) parses to its decimal value 800..5000 and is accepted (no octal remap/EINVAL)
+PASS H11b: octal pitfall removed: e.g. '03000' -> 3000 (not 1536); '0800' -> 800 (not rejected)
+  H11 counts: leading_zero_targets_decimal=12603
+PASS H-MISC1: cap=0 is the module-load initial state (static int pdqc_cap_ma; updated=0)
+
+### PD/QC watcher + launcher (pdqc-watch.sh / service.sh) ###
+PASS W1: TARGET 合法化: all-digit decimal 800..5000 kept literally; else 3000; nonzero writes always in [800,5000]; kernel parses these as decimal (base 10)
+PASS W2: debounce: non-PD/QC sample always resets counter and writes 0; TARGET only after 2 consecutive PD/QC samples; PD/QC whitelist exactly {6,7,11,12} after trim
+PASS W2b: charge_type whitelist exactly {6,7,11,12} after whitespace trim; other/empty/malformed values disable immediately
+PASS W3: PD/QC watcher defaults ON for all devices (no Ace6 token whitelist); marker 0/off/false disables, 1/on/true enables
+PASS W4: marker override only for whitelisted tokens; invalid/empty keeps default ON (18 combinations)
+PASS W-DYN: auto target: original <3000 -> 3000; 3000..5000 preserved (no lowering); >5000 -> 5000; missing -> 3000
+PASS W-DYN1: actual ff0c00a pdqc-watch.sh (dash full target matrix, mksh subset): valid target written after debounce, invalid/out-of-range -> 3000; TERM cleans up
+PASS W-DYN2: actual watcher: 2-sample debounce, stays 3000 for 6/7/11/12, clears to 0 immediately for 8/9/4/0/13/14/Fast/empty/06/'6 7' (dash & mksh)
+PASS W-DYN3: battery_log_head comma-column parse: exact `charge_type` column index used for battery_log_content; CR stripped; missing header/field or spaced name -> 0
+PASS W-DYN4: wait loop: blocks until PARAM and CTLLOCK both exist; 120s timeout exits 0 with pidfile removed; disable marker exits during wait (dash & mksh)
+PASS W-DYN5: loop exits on CTLLOCK/PARAM/MODDIR disappearance or disable/remove, cleanup writes 0 and removes pidfile; TERM/INT/HUP trap now exits 0 (fixed vs 10716d9); dash & mksh
+PASS W-PID: single instance works; stale dead PID overwritten; unrelated live PID in stale pidfile is ignored (cmdline identity verified) and watcher runs
+PASS W-SRC1: watcher: PARAM/SLEEP/PIDFILE/CTLLOCK, waits for PARAM+lock (120x), battery_log charge_type parse, 2-sample debounce, cleanup+trap exit, auto target reads original SPEC_VOTER
+PASS W-SRC2: service starts executable watcher with auto in background before exec cvchg
+PASS W-SRC3: engine module ID is cvchg and no updateJson
+PASS W-SRC4: service defaults _pdqc=1 for all models and honours marker tokens
+PASS W5: service harness: 12 model classes x 18 markers = 216 runs match default-on + marker model; watcher called only when effective == 1, always with auto, then exec cvchg service
+PASS W5b: watcher is never started when bin/pdqc-watch.sh is not executable; cvchg service still execs
+PASS W-FALLBACK: empty props + /proc/device-tree/model=PLQ110: DT model read fixed; watcher starts with auto (default-on for all models)
+PASS W5c: Android mksh subset (6 model classes x 4 markers) matches the model
+
+### Engine selection gates (env.sh / customize / service / unthrottle / lite) ###
+PASS E1-E6: pure model over 18 (bl,jb,cv) states: full allow iff dtbo iff unlocked+no-jb+no-cvchg; Lite allow iff unlocked+no-jb+no-cvchg (cvchg detected, refusal implemented)
+PASS E0: actual env.sh (full & lite): 84 state runs match the state model
+PASS E-SVC: actual service.sh (full & lite), 36 state runs: gated states exit before any obk call (no dtbo write path); allowed states pass the gate and invoke obk
+PASS E-UT: actual unthrottle/service.sh (full & lite), 36 state runs: gated states log gate and exit without touching voter nodes; allowed states pass the gate (reach COOL_DOWN wait)
+PASS E-CUST: actual customize.sh (full & lite), 36 state runs: no `prof apply` in any state; gated full install completes without dtbo write; gated Lite aborts install; allowed states pass the gate (then abort on missing host dtbo)
+PASS E7-FIX: Lite+cvchg coexistence now refused (ff0c00a): with cvchg installed and BL unlocked/no-jailbreak, Lite env gives ENGINE=dtbo/ENGINE_REASON=cvchg-present/DTBO_WRITE_ALLOWED=0; customize aborts 'Lite 安装取消' mentioning cvchg; service and unthrottle gates block
+PASS E-S1: full customize: gate exits before the only prof apply
+PASS E-S2: ff0c00a Lite customize: gate calls abort_clean before the only prof apply; abort_clean exits 1; cvchg-present branch present
+PASS E-S3: abort_clean exits 1 and removes the unpacked module dir
+PASS E-S4: full service: gate exits before any obk command; Lite service gate includes DTBO_WRITE_ALLOWED
+PASS E-S5: full unthrottle gate only checks ENGINE!=dtbo; Lite also checks DTBO_WRITE_ALLOWED; runtime recheck exists
+PASS E-S6: cvchg detection: running (sysfs) wins; disable/remove -> missing; bin/cvchg or bin/ko -> installed; path is hardcoded to /data/adb/modules/cvchg and /sys/module/cvchg
+PASS E-S7: ff0c00a Lite env.sh calls cvchg_detect() in engine_select and maps cvchg-present to DTBO_WRITE_ALLOWED=0; KERNEL_ENGINE stays missing
+PASS E-S8: WebUI write gate requires ENGINE===dtbo && DTBO_WRITE_ALLOWED===1 and re-reads before prof apply/revert; failure/unknown -> not writable
+PASS E-S9: ff0c00a build-engine.sh: upstream binary fallback removed; requires fork-built ENGINE_RUST_BIN + ENGINE_KO_DIR; packages LICENSE/NOTICE/GPL text
+PASS E-S10: ff0c00a engine customize.sh preserves pdqc_27w marker on upgrade
+
+==============================================================================
+TOTAL: 61 checks, 40.8s
+Counterexamples / gaps verified by this run:
+
+UNPROVEN / ASSUMPTION items are listed in /root/formal-invariants-pdqc.md (sections 5-7).
