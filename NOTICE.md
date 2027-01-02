@@ -4,12 +4,12 @@
 
 **本仓库是改版（二次适配），不是原创项目。** 本项目基于/包含以下来源；版权归各原作者所有，未获得上游作者背书。
 
-## 1. SkyBlue997/oplus-battery-kit v1.0.2
+## 1. SkyBlue997/oplus-battery-kit v1.0.3
 
 https://github.com/SkyBlue997/oplus-battery-kit
 
 - 提供 dtbo 规则引擎、安装/AVB 处理、原厂快照与救砖备份、WebUI、`obk` 工具与规则结构。
-- 本仓库 `src/module/bin/obk` 与 battery-kit v1.0.2 release 中的同名二进制逐字节相同（SHA-256 `f735fd6b…`，148,536 字节）；`profiles/auth_ufcs.bin`、`avb_key*.bin`、`nodes.conf` 等也来自该上游。
+- 本仓库 `src/module/bin/obk` 现基于 battery-kit **v1.0.3** 源码（`src/*.c`，无 LICENSE 文件）用 `aarch64-linux-gnu-gcc -static` 重新构建（约 840KB；上游发行版为 musl 约 149KB）；`profiles/auth_ufcs.bin`、`avb_key*.bin`、`nodes.conf` 等仍来自该上游。`common.rule` 已并入 v1.0.3 的 `ddrc` 改进（保持 `ddrc` 默认关闭），其余自定义保持；详见 `docs/upstream-merge-status-20270102.md`。
 - 截至 2027-01-01 核对：该上游仓库 **没有 LICENSE 文件**。因此本项目未取得明示再分发许可；所有权利仍归原作者。本仓库只做了 PLQ110 适配、开关与修复。若原作者要求，会配合下架/调整。
 
 ## 2. benbaobaoshigemi/oplus-charge-unthrottle v2.1（fkhorae 增强）

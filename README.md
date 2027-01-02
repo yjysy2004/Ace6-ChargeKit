@@ -1,7 +1,7 @@
 # Ace6 ChargeKit
 
 > **改版声明：本仓库不是原创项目。** 它是
-> [SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) v1.0.2
+> [SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) v1.0.3
 > 和
 > [benbaobaoshigemi/oplus-charge-unthrottle](https://github.com/benbaobaoshigemi/oplus-charge-unthrottle)
 > v2.1（基于「石板上回荡的」的 fkhorae v1.0）的 **PLQ110 改版 / 二次适配**。
@@ -16,16 +16,16 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.4.5-ace6.50`（整体重编：全功能/Lite/纯 GPL 引擎同批；Lite 检测 cvchg/引擎并拒绝同装；Ace6 参数不变；真机未验证）
+- 版本：`v1.4.6-ace6.51`（合并 battery-kit v1.0.3 的 `obk`/`ddrc` 改进、整体重编三包；Ace6 参数不变；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.5-ace6.50（全功能）与 v1.4.5-lite-ace6.50（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.6-ace6.51（全功能）与 v1.4.6-lite-ace6.51（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
 
 ## 上游合并状态
 
-- battery-kit 已到 v1.0.3；`PLQ110.rule` 未变，`common.rule` 的 `ddrc` 增强依赖 v1.0.3 `obk` 语法，当前 `bin/obk` 仍是 v1.0.2，尚未合并；charge-unthrottle HEAD 仍是 v2.1，无新提交。详见 [docs/upstream-merge-status-20270102.md](docs/upstream-merge-status-20270102.md)。
+- battery-kit v1.0.3 已合并：`obk` 用上游 v1.0.3 源码以 aarch64-linux-gnu-gcc 静态构建（当前 840KB，glibc-static；上游 musl 145KB）；`common.rule` 并入 `ddrc` 的 witness/双电量计/term_volt 增强，保持 `ddrc` 默认关闭与我们自定义项；`PLQ110.rule` 未变；charge-unthrottle HEAD 仍是 v2.1。详见 [docs/upstream-merge-status-20270102.md](docs/upstream-merge-status-20270102.md)。
 
 ## GPL 引擎模块（v2.6.0-beta.1-ace6.1，cvchg fork）
 
@@ -39,7 +39,7 @@
 
 本项目大量沿用、改写自以下开源项目：
 
-- **[SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) v1.0.2**
+- **[SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) v1.0.3**
   - 提供 dtbo 规则引擎、安装/AVB 处理、原厂快照与救砖备份、WebUI、`obk` 工具。
   - 本仓库沿用其 `bin/obk`、规则格式、`profiles/` 结构和大部分启动脚本。
 - **[benbaobaoshigemi/oplus-charge-unthrottle](https://github.com/benbaobaoshigemi/oplus-charge-unthrottle) v2.1（fkhorae 增强版）**

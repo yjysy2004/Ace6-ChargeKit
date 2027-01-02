@@ -1,3 +1,10 @@
+# v1.4.6-ace6.51（合并 battery-kit v1.0.3 + 整体重编）
+
+- 合并 battery-kit v1.0.3：`obk` 静态构建、`common.rule` ddrc 改进（默认关）；PLQ110 规则不变。
+- 全功能/Lite/纯 GPL 引擎（5 KMI）同批构建；Host 测试全过；真机未验收。
+
+---
+
 # v1.4.5-ace6.50（整体重编：全功能 + Lite + 纯 GPL 引擎）
 
 - 三包同批构建：ChargeKit 全功能、Lite、GPL 引擎（cvchg fork，5 KMI）；发布页同时提供。

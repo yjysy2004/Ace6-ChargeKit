@@ -1,6 +1,6 @@
 # 上游参数表参考：oplus-battery-kit v1.0.2（8 机型 / 17 设备 ID）
 
-> **上游更新（2027-01-02）**：上游已到 `v1.0.3`（`5caa46b`），`PLQ110.rule` 未变；`common.rule` 的 `ddrc` 增强依赖 v1.0.3 的 `obk` 语法（`witness prop ==`、`$uv-1`），本仓库当前 `bin/obk` 仍是 v1.0.2，故尚未合并；详见 [upstream-merge-status-20270102.md](upstream-merge-status-20270102.md)。
+> **上游更新（2027-01-02）**：上游已到 `v1.0.3`（`5caa46b`），`PLQ110.rule` 未变；本仓库已把 `obk` 升级为基于 v1.0.3 源码的静态构建，并并入 `common.rule` 的 `ddrc` 增强（`witness prop ==`、双电量计、`$uv-1`；`ddrc` 默认仍关闭）；详见 [upstream-merge-status-20270102.md](upstream-merge-status-20270102.md)。
 
 
 > **仅供研究/参考，不是运行时数据库，也未获上游明示再分发许可。**

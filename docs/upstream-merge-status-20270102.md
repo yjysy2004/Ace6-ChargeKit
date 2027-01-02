@@ -1,31 +1,31 @@
-# 上游合并状态（2027-01-02）
+# 上游合并状态（2027-01-02 更新）
 
 ## 1. SkyBlue997/oplus-battery-kit
 
-- 本地克隆：`/root/upstream-bk`（HEAD `5caa46b v1.0.3 补全各机型的深放降容规则`）；我们当前基线为 `v1.0.2`。
-- v1.0.3 相对 v1.0.2 的改动：
-  - `module/profiles/common.rule`：`ddrc` 段新增 `witness deep_spec,count_step == <0 0 0>`、`each ddrc_strategy*/...`（双电量计）、`each oplus_spec,term_volt = <$uv $uv-1 $uv-2>`；`witness` 支持带参数。
-  - `src/profile.c/.h`：解析 `witness 属性 == 值`、`$变量+N/-N` 表达式、witness 判定改动。
-  - 其他机型规则（PJZ110/PKR110/RMX5010/RMX5200）与 README/测试说明；**PLQ110.rule 没有改动**。
-  - `module/module.prop` / `restore/module.prop` 版本号。
-- **未合并原因（阻塞）**：我们的模块内置 `bin/obk` 是 `v1.0.2` 预编译二进制，不识别 `witness prop ==` 与 `$uv-1` 语法；直接把 v1.0.3 的 `common.rule` 并入会导致规则解析失败/拒绝加载。且我们有意把 `rm_lcf`/`ddrc` 默认关闭（上游 v1.0.3 `ddrc` 默认 `on`，且 PKR110/PKU110/RMX5010 会把截止电压降到 2.8V，低于官方下限），不能整段照搬。
-- **后续合并步骤**：在 GitHub Actions 用上游 v1.0.3 的 `src/` 构建新的 `obk`（host + arm64），跑上游测试；先只把 `ddrc` 的 `each` 两行 + `witness` 语义带进我们的 common.rule，保持 `ddrc` 默认 off 和我们的自定义字段/安全校验；对 PLQ110 做 dtbo 应用/还原逐字节验证后再发布。当前发布（v1.4.5）仍使用经验证的 v1.0.2 `obk` 与现有规则。
-- 许可证：上游仍无 LICENSE 文件；保持现有署名与“若作者异议会调整/下架”说明。
+- 本地克隆：`/root/upstream-bk`（HEAD `5caa46b v1.0.3 补全各机型的深放降容规则`）；本仓库基线已从 v1.0.2 升到 v1.0.3。
+- **已合并**：
+  - `src/module/bin/obk`：用上游 **v1.0.3 源码**（`src/*.c`）以 `aarch64-linux-gnu-gcc -static` 重新构建（当前约 840KB，glibc-static；上游发行版是 musl 约 149KB）。`obk 1.0.3` 能解析 `witness 属性 == 值` 与 `$uv-1/$uv+10`。
+  - `src/module/profiles/common.rule`：并入 v1.0.3 的 `ddrc` 增强（`witness deep_spec,count_step == <0 0 0>`、双电量计 `ddrc_strategy*/...`、`each oplus_spec,term_volt = <$uv $uv-1 $uv-2>`），同时**保持我们的保守自定义**：`rm_lcf`/`ddrc`/`lock_votes` 默认关闭，去掉上游 `hm_gki` 段，`PLQ110.rule` 参数不变。
+  - `tests/profiles.sha256` 已更新；Host 全套测试、`obk prof list` 规则解析通过。
+- **未合并/保留**：
+  - 上游其他机型规则（PJZ110/PKR110/RMX5010/RMX5200）的深放改动不纳入我们单机型运行期；仅作参考。
+  - 上游 `ddrc` 默认 `on` 与部分机型 2.8V 低于官方的风险不照搬；PLQ110 上仍默认关，需用户主动开启。
+  - 上游 v1.0.3 的 `obk` 是 musl 静态；我们因本机无 zig/musl 交叉工具链先用 glibc-static 构建。**建议后续在 Actions 用 zig 重建 musl 版并比对 SHA/体积**；当前版本已在 Host 通过测试与规则解析，PLQ110 真机 dtbo 应用/还原待验收。
+- 许可证：上游仍无 LICENSE；保持署名与“若作者异议会调整/下架”。
 
 ## 2. benbaobaoshigemi/oplus-charge-unthrottle
 
-- 本地克隆：`/root/upstream-ut`（HEAD `6b7d9dd OPlus 充电解限（fkhorae 增强版）v2.1`）。
-- 上游 HEAD 仍是我们基于的 v2.1，**没有新提交需要合并**；我们的 unthrottle 改动（所有权、温度保护、锁、门禁等）已在 `src/module/unthrottle/` 保留。
-- 许可证：上游仍无 LICENSE 文件；保持署名。
+- `/root/upstream-ut` HEAD `6b7d9dd` = v2.1，与我们的基线一致，无新提交需要合并；我们的 unthrottle 改动（所有权、温度保护、锁、门禁等）保留。
+- 许可证：仍无 LICENSE；保持署名。
 
 ## 3. 已合并/已保留的本地改动
 
-- `engine/`：aapplle/op13-cvchg v2.6.0-beta.1（GPL-2.0-only）完整收编 + 我们的 PD/QC 27W 内核钩子；纯引擎保留给越狱/临时 root。
-- ChargeKit：v1.4.5-ace6.50（全功能 + Lite）与纯引擎同批发布；Lite 检测 cvchg/引擎并拒绝同装。
-- 审核与形式化：`docs/audit-and-formal-verification-20270102.md`、`docs/reviews/`、`docs/formal-model/`。
+- `engine/`：aapplle/op13-cvchg v2.6.0-beta.1（GPL-2.0-only）完整收编 + PD/QC 27W 内核钩子；纯引擎保留给越狱/临时 root，5 KMI。
+- ChargeKit：全功能 + Lite + 纯引擎同页发布；Lite 检测 cvchg/引擎并拒绝同装。
+- 审核/形式化：`docs/audit-and-formal-verification-20270102.md`、`docs/reviews/`、`docs/formal-model/`。
 
 ## 4. 下一步
 
-1. 构建/验证 `obk v1.0.3`，按 §1 的安全子集合并 `ddrc` 改进（含 PLQ110 逐项验证/还原验证）。
+1. 在 Actions 用 zig 重建 musl 版 `obk v1.0.3` 并回归（替换当前 glibc-static 840KB 版）；PLQ110 真机 dtbo 应用/还原逐字节验证。
 2. dtbo 优先 + 内核互补共存的统合实现与审核（见审核文档 §4）。
 3. 真机验收：PD/QC 27W、引擎/分区共存、越狱纯引擎路径。
