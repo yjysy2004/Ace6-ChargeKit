@@ -25,6 +25,9 @@ jobs:
       - name: Engine gate tests (BL / jailbreak / cvchg / dtbo write gate)
         run: sh tests/test-engine.sh
 
+      - name: Lite gate tests
+        run: sh tests/test-lite.sh
+
       - name: Service simulation tests (lock / duplicate / SIGTERM / horae retry)
         run: timeout 180 sh tests/test-service.sh
 

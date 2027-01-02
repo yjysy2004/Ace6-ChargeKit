@@ -257,7 +257,7 @@ cvchg_detect() {
 #   dtbo（纯 dtbo）  分区优先：全功能走 dtbo；引擎 service 启动时检测到本策略会自行让位。
 #   engine（纯引擎） 引擎优先：ChargeKit 不写 dtbo；cvchg 模块在（installed/running）就让位；
 #                    未装 cvchg 时保持内核模式并提示安装，不偷偷退回 dtbo。别名 kernel。
-#   coexist（默认）  引擎 + dtbo：引擎动态协议 + 分区只写必要静态项（PD/QC 27W 等）。
+#   coexist（默认）  引擎 + dtbo：分区优先写全量静态规则，引擎只做动态辅助。
 #                    未检测到 cvchg 时自动退回纯 dtbo，保证没有引擎也能用。
 # 可用 ACE6_ENGINE_POLICY 或 ACE6_ENGINE_POLICY_FILE 覆盖（测试/临时）。
 engine_policy_read() {
@@ -268,7 +268,7 @@ engine_policy_read() {
         _epf="${ACE6_ENGINE_POLICY_FILE:-${MODDIR:-/data/adb/modules/ace6_charge_kit}/engine_policy}"
         if [ -f "$_epf" ]; then
             _v="$(head -n 1 "$_epf" 2>/dev/null | tr -d '[:space:]')"
-            case "$_v" in dtbo|kernel|coexist) _ep="$_v" ;; esac
+            case "$_v" in dtbo|kernel|engine|coexist|engine+dtbo|both) _ep="$_v" ;; esac
         fi
     fi
     case "$_ep" in

@@ -24,8 +24,11 @@ jobs:
       - name: Clone battery-kit v1.0.3 and build static musl obk
         run: |
           set -euo pipefail
-          git clone --depth 1 --branch v1.0.3 https://github.com/SkyBlue997/oplus-battery-kit.git /tmp/bk
+          git clone https://github.com/SkyBlue997/oplus-battery-kit.git /tmp/bk
           cd /tmp/bk
+          # pinned to v1.0.3 tag commit for reproducibility
+          git checkout 5caa46b3193937c75fe63d57421aca2149229b54
+          test "$(git rev-parse HEAD)" = "5caa46b3193937c75fe63d57421aca2149229b54"
           git rev-parse --short HEAD
           mkdir -p dist
           zig cc -target aarch64-linux-musl -static -Os -D_GNU_SOURCE -std=c11 \

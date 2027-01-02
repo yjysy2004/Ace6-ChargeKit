@@ -253,5 +253,32 @@ assert_eq "$rc" 0 "repeated gate release rc"
 assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "repeated release keeps active 0"
 assert_eq "$(cat "$VT/PPS_CURR/force_val" 2>/dev/null)" 100 "repeated release keeps orig val"
 
+# ---- engine takeover undoes obk runtime modifications (P1-1) ----
+rm -rf "$SVC/bin" "$SVC/profiles" "$STATE_DIR" "$T/cv-running"
+mkdir -p "$SVC/bin" "$SVC/profiles" "$STATE_DIR" "$T/cv-running"
+cat > "$SVC/bin/obk" <<'ST'
+#!/bin/sh
+echo "$*" >> "$OBK_LOG"
+case "$*" in
+  *"cfg get cv_daemon"*) echo 1 ;;
+  *"cfg get lock_votes"*) echo 1 ;;
+  *"batt faketemp"*) echo on ;;
+  *"batt proto pps"*) echo off ;;
+  *"batt proto ufcs"*) echo on ;;
+  *"batt proto svooc"*) echo on ;;
+esac
+exit 0
+ST
+chmod +x "$SVC/bin/obk"
+: > "$T/obk-undo.log"
+ACE6_CVCHG_SYSFS="$T/cv-running" OBK_LOG="$T/obk-undo.log" sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+assert_eq "$rc" 0 "undo runtime exit rc"
+for call in "daemon stop" "batt faketemp off" "batt lockvotes off" "batt proto pps on"; do
+    grep -qF -- "$call" "$T/obk-undo.log" && ok || bad "undo runtime missing obk call: $call"
+done
+grep -qF 'batt proto ufcs on' "$T/obk-undo.log" && bad "undo runtime turned on already-on proto" || ok
+grep -q '已关闭温度伪装' "$T/run.log" && ok || bad "undo runtime log missing faketemp"
+grep -q '引擎切换：已恢复协议 pps' "$T/run.log" && ok || bad "undo runtime log missing proto restore"
+
 echo "service simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

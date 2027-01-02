@@ -721,7 +721,10 @@ function engineStatusText() {
       ? '内核引擎 · 未检测到 cvchg · 已禁用写入'
       : '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo') + tail;
   }
-  return 'DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写') + tail;
+  const cvNote = (e.CVCHG_STATE && e.CVCHG_STATE !== 'missing')
+    ? ' · cvchg ' + cvchgText(e) + '（策略=' + (e.ENGINE_POLICY || 'coexist') + '）'
+    : '';
+  return 'DTBO 引擎 · ' + (engineAllowsWrite() ? '可写' : '不可写') + cvNote + tail;
 }
 
 function engineShortBlock() {
@@ -737,9 +740,13 @@ function engineGateMsg() {
   if (!e) return '正在检测引擎状态，暂时禁用写入。';
   if (!e.ok) return '引擎状态读取失败：已禁用' + ENGINE_LOCKED_ACTIONS + '，请重新检测。';
   if (e.ENGINE === 'kernel') {
-    return engineCvchgMissing()
-      ? '内核引擎接管：未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。'
-      : '内核引擎接管：充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
+    if (engineCvchgMissing()) {
+      return '内核引擎接管：未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
+    }
+    if (e.ENGINE_POLICY === 'coexist') {
+      return '内核引擎 + coexist：分区静态规则（全量、按配置）由开机服务写入；动态控制由 cvchg 负责，ChargeKit 不启动 unthrottle；功能切换/写入请用 coexist-apply.sh，还原 dtbo 可在本页进行。';
+    }
+    return '内核引擎接管：充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle；dtbo 还原、功能开关（DTBO/运行时）、运行时解限与恒压保存同样已禁用。';
   }
   if (e.DTBO_WRITE_ALLOWED !== '1') return '当前不允许写入 dtbo：已禁用' + ENGINE_LOCKED_ACTIONS + '。';
   return '';
@@ -759,7 +766,7 @@ function engineRefusalText(kind) {
     const coex = e.ENGINE_POLICY === 'coexist' && !revert;
     return (engineCvchgMissing()
       ? '当前为内核引擎，且未检测到 cvchg。ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
-      : (coex ? '当前为 coexist：引擎负责动态协议，分区只有 PD/QC 27W 静态项；功能切换/写入请用 coexist-apply.sh。'
+      : (coex ? '当前为 coexist：分区静态规则负责核心参数（开机服务自动写全量规则），引擎负责动态协议；写入请用 coexist-apply.sh apply。'
               : '当前为内核引擎，充电控制由 cvchg 接管；ChargeKit 不写 dtbo、不启动 unthrottle。')) + tail;
   }
   return '当前不允许写入 dtbo（DTBO_WRITE_ALLOWED=' +

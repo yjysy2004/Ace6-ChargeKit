@@ -6,6 +6,56 @@ ROOTMOD=${MODDIR%/*}
 CONF=$MODDIR/config.conf
 . "$MODDIR/common.sh"
 
+# 引擎切换时撤销本模块（obk）做过的运行时修改：恒压守护、温度伪装、限流锁定、协议关闭。
+# 这些不属于 unthrottle 的 voters.conf 所有权，release_all 不会清；不撤销会与 cvchg 的
+# 温控/voter/协议握手叠加。不可用/失败只记日志，不影响退出。
+OBK="$ROOTMOD/bin/obk"
+PROF="$ROOTMOD/profiles"
+OBK_DATA=/data/obk
+undo_runtime_changes() {
+    [ -x "$OBK" ] || return 0
+    [ -d "$PROF" ] || return 0
+    _obk() { "$OBK" --profiles "$PROF" --root "$OBK_DATA" "$@"; }
+    # 恒压守护
+    _cv=$(_obk cfg get cv_daemon 2>/dev/null)
+    if [ "$_cv" = "1" ]; then
+        if _obk daemon stop >/dev/null 2>&1; then
+            log "引擎切换：已停止恒压守护（cv_daemon=1）"
+        else
+            log "引擎切换：恒压守护停止失败（cv_daemon=1），请重启设备或手动处理"
+        fi
+    fi
+    # 温度伪装
+    case "$(_obk batt faketemp 2>/dev/null)" in
+        on|1)
+            if _obk batt faketemp off >/dev/null 2>&1; then
+                log "引擎切换：已关闭温度伪装（fake_temp）"
+            else
+                log "引擎切换：温度伪装关闭失败，请重启设备"
+            fi
+            ;;
+    esac
+    # 限流锁定
+    _lv=$(_obk cfg get lock_votes 2>/dev/null)
+    if [ "$_lv" = "1" ]; then
+        if _obk batt lockvotes off >/dev/null 2>&1; then
+            log "引擎切换：已交还系统充电限流（lock_votes=0）"
+        else
+            log "引擎切换：系统充电限流交还失败，请重启设备"
+        fi
+    fi
+    # 协议关闭
+    for _p in pps ufcs svooc; do
+        if [ "$(_obk batt proto "$_p" 2>/dev/null)" = "off" ]; then
+            if _obk batt proto "$_p" on >/dev/null 2>&1; then
+                log "引擎切换：已恢复协议 $_p"
+            else
+                log "引擎切换：协议 $_p 恢复失败，请重启设备"
+            fi
+        fi
+    done
+}
+
 # 等待开机完成：最多 BOOT_WAIT_MAX×5 秒；超时写日志并 exit 0（watchdog 见 0 停止），
 # 不无限挂起。正常开机 boot_completed 很快置 1。
 BOOT_WAIT_MAX=60
@@ -43,6 +93,7 @@ if [ "$ENGINE" != "dtbo" ]; then
             log "引擎门禁：另一实例持有运行锁，跳过遗留所有权释放（由该实例重检引擎后释放）"
         fi
     fi
+    undo_runtime_changes
     exit 0
 fi
 
@@ -82,21 +133,8 @@ retry_horae() {
     fi
 }
 
-# 引擎切换时若恒压守护由本模块启动（cv_daemon=1），尽力停止；不可用/失败只记日志，不影响退出。
-OBK="$ROOTMOD/bin/obk"
-PROF="$ROOTMOD/profiles"
-OBK_DATA=/data/obk
-stop_cv_daemon_if_enabled() {
-    [ -x "$OBK" ] || return 0
-    [ -d "$PROF" ] || return 0
-    _cv=$("$OBK" --profiles "$PROF" --root "$OBK_DATA" cfg get cv_daemon 2>/dev/null)
-    [ "$_cv" = "1" ] || return 0
-    if "$OBK" --profiles "$PROF" --root "$OBK_DATA" daemon stop >/dev/null 2>&1; then
-        log "引擎切换：已停止恒压守护（cv_daemon=1）"
-    else
-        log "引擎切换：恒压守护停止失败（cv_daemon=1），请重启设备或手动处理"
-    fi
-}
+# 兼容旧名
+stop_cv_daemon_if_enabled() { undo_runtime_changes; }
 
 release_all() {
     unforce_all
@@ -201,7 +239,7 @@ while true; do
         if [ "$ENGINE" != "dtbo" ]; then
             log "引擎切换：原因=$(engine_reason_cn)，引擎=${ENGINE}，内核引擎=${KERNEL_ENGINE}（cvchg=${CVCHG_STATE}）；释放本 boot 已拥有的强制并退出"
             release_all "引擎切换"
-            stop_cv_daemon_if_enabled
+            undo_runtime_changes
             exit 0
         fi
     fi

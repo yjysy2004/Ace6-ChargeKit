@@ -40,7 +40,7 @@ cmdline() { : > "$ACE6_CMDLINE_FILE"; printf '%s\n' "$*" >> "$ACE6_CMDLINE_FILE"
 reset_env() {
     props
     cmdline
-    rm -rf "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS"
+    rm -rf "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS" "$ACE6_CVCHG_MODULE_DIR/logs"
     rm -f "$ACE6_CVCHG_MODULE_DIR/disable" "$ACE6_CVCHG_MODULE_DIR/remove"
     unset KSU_LATE_LOAD KSU_RUNTIME_MODE
 }
@@ -673,6 +673,12 @@ cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_SYSFS"
 printf 'kernel\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file=kernel -> kernel"
 expect_kernel cvchg-present
+# policy file "engine" (helper writes engine) is accepted as pure engine
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+printf 'engine\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file=engine + no cvchg -> kernel/engine-missing"
+expect ENGINE kernel
+expect ENGINE_REASON engine-missing
 # invalid value defaults to coexist: no cvchg -> dtbo; cvchg running -> kernel
 reset_env
 cmdline 'androidboot.verifiedbootstate=orange'

@@ -31,7 +31,7 @@
 
 - `engine/` 收编了 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg) `v2.6.0-beta.1`（GPL-2.0-only）源码，提供**多机型 + 运行时读取设备树/机型自动标定 + 最新连续 CC/CV 算法**；它是独立模块 ZIP（模块 ID 仍为 `cvchg`），与 ChargeKit dtbo 模块分开安装。
 - **互补融合**：本 fork 把 `pdqc_27w`（PD/QC 27W）接进引擎内核模块：看守从 OPLUS `battery_log` 读 `charge_type`，等待 ko 参数+控制器锁后工作，随引擎停止/禁用/卸载清 0；目标值由 `auto` 动态读取 `WIRED_ICL` 原厂 `SPEC_VOTER`——**原厂 <3000 才升到 3000，原厂 3000–5000 保持原厂（只升不降），>5000 上限 5000，读不到回退 3000**；只抬 `SPEC_VOTER`、跳过 500mA 升降压瞬态，其他既有 voter 仍由 Min 生效；所有机型默认开启（`/data/adb/modules/cvchg/pdqc_27w` 0 关闭 / 1 强制）。
-- ChargeKit 全功能版检测到 `/data/adb/modules/cvchg` 会让位（`ENGINE=kernel`）；Lite 禁止与引擎同装；切换前先还原 dtbo。
+- 默认三模式：`coexist`（BL 解锁 + 永久 root：分区优先写全量静态规则，内核只做动态辅助）、`dtbo`（纯分区）、`engine`（纯引擎，临时越狱/BL 未解锁用）。Lite 禁止与引擎同装；切换模式见 `engine_policy`。
 - 引擎发布 ZIP 由本仓库源码构建（Rust `bin/cvchg` + 5 个 KMI `ko`）；`engine/src`、`engine/abi` 完整保留；详见 [engine/ACE6-FORK.md](engine/ACE6-FORK.md)。
 - 审核/形式化/真机：[交叉审核与修复状态](docs/audit-and-formal-verification-20270102.md)、[真机验收清单](docs/device-acceptance-20270102.md)、[形式化报告](docs/reviews/formal-invariants-pdqc-20270102.md)、[可运行模型](docs/formal-model/README.md)。
 
@@ -144,7 +144,7 @@
 - 当前运行期**只支持 PLQ110（Ace 6）**；Ace 6 的现行参数（PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A、协议与温度策略等）保持当前设定，不再按“PPS 压回 55W”调整。
 - 其他机型：当前不写入任何规则，维持原厂。以后扩展多机型时，**只允许 QC/PD 与 PPS 55W 两项通用调整，其余全部维持原厂**（不套用 Ace 6 的 UFCS 120W/PPS 10.95A/策略表/温控等参数）。
 - 参考数据（均不参与运行期）：`docs/device-matrix-cvchg-v2.4.2-reference.md`（cvchg 59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”规则。
-- **多机型入口**：ChargeKit dtbo 规则仍只维护 PLQ110；需要多机型与运行时自动标定时，使用本仓库的 GPL 引擎模块（`engine/`，cvchg fork，独立 ZIP；`engine/ACE6-FORK.md`）。ChargeKit 全功能版会检测它并让位；Lite 禁止与它同装。
+- **多机型入口**：ChargeKit dtbo 规则仍只维护 PLQ110；多机型与运行时自动标定由本仓库 GPL 引擎模块（`engine/`，cvchg fork，独立 ZIP；`engine/ACE6-FORK.md`）承担。BL 解锁 + root 默认 coexist：分区静态规则 + 引擎动态辅助；Lite 禁止与它同装。
 
 ## 多环境自动匹配
 
@@ -219,7 +219,7 @@ USB_TEMP_LIMIT=50
 ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝不两条同时写**：
 
 - **dtbo 引擎**（本模块）：battery-kit 规则写入 dtbo，开机由 OPLUS 充电模块读取；unthrottle 运行时剥离策略票作为配套。
-- **内核引擎**（cvchg，GPL-2.0-only；本仓库已收编为 `engine/` GPL 引擎，独立模块 ID `cvchg`）：不写分区，由 cvchg 在内核侧接管充电控制。ChargeKit dtbo 模块**不内嵌 cvchg 代码**，只做检测与让位；要使用引擎请从本仓库发布页安装引擎 ZIP（或上游 cvchg Release）。
+- **内核引擎**（cvchg，GPL-2.0-only；本仓库已收编为 `engine/` GPL 引擎，独立模块 ID `cvchg`）：不写分区，由 cvchg 在内核侧负责动态控制。ChargeKit dtbo 模块**不内嵌 cvchg 代码**；默认 coexist 下分区静态规则优先、内核动态辅助；要使用引擎请从本仓库发布页安装引擎 ZIP（或上游 cvchg Release）。
 
 ### 只读检测
 
@@ -238,19 +238,21 @@ ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝�
 
 ### 自动选择（AUTO）规则
 
-按顺序命中第一条：
+按顺序命中第一条（`ENGINE_POLICY` 默认 `coexist`）：
 
 | 顺序 | 条件 | ENGINE | ENGINE_REASON | 说明 |
 |---|---|---|---|---|
-| 1 | 越狱临时 root | `kernel` | `jailbreak` | 临时 root 下绝不写 dtbo |
+| 1 | 越狱临时 root | `kernel` | `jailbreak` | 临时 root 下绝不写 dtbo；纯引擎路径 |
 | 2 | `BL_STATE=locked` | `kernel` | `bl-locked` | cmdline 显示 green 或 cmdline 锁定证据 |
 | 3 | `BL_STATE=unknown` | `kernel` | `bl-unknown` | 读不到/冲突，保守禁写 dtbo |
-| 4 | 检测到 cvchg（installed 或 running） | `kernel` | `cvchg-present` | 装了 cvchg 就让它接管，避免抢 voter |
-| 5 | 以上都不是（BL 明确解锁且无 cvchg） | `dtbo` | `bl-unlocked` | 走本模块原有 dtbo 流程 |
+| 4 | `ENGINE_POLICY=dtbo`（BL 解锁） | `dtbo` | `bl-unlocked` | 纯分区；引擎 service 会读到该策略自行让位 |
+| 5 | `ENGINE_POLICY=coexist` 且检测到 cvchg（installed/running） | `kernel` | `cvchg-present` | 引擎动态 + 分区静态规则（coexist 启动服务写全量） |
+| 6 | `ENGINE_POLICY=coexist` 且无 cvchg | `dtbo` | `bl-unlocked` | 没有引擎，退回纯 dtbo |
+| 7 | `ENGINE_POLICY=kernel/engine`（纯引擎） | `kernel` | `cvchg-present` 或 `engine-missing` | 不论是否检测到 cvchg 都保持内核模式，不写 dtbo |
 
 附带变量：
 
-- `KERNEL_ENGINE=cvchg`（cvchg running/installed）或 `missing`；
+- `KERNEL_ENGINE=cvchg`（cvchg running/installed）或 `missing`；是否接管看 `ENGINE`（`KERNEL_ENGINE` 只表示模块在不在，不等于正在运行）；
 - `DTBO_WRITE_ALLOWED=1` 仅在 `ENGINE=dtbo` 时为 1，否则为 0；
 - `JAILBREAK=0/1` 仅表示越狱标志（BL locked 不会让它变成 1）；
 - `PROPS_SPOOFED=0/1`：cmdline 判 unlocked 但属性显示 locked/green（keymint/resetprop 伪装）；
@@ -259,7 +261,7 @@ ChargeKit 有两条引擎路线，每次安装/开机只走其中一条，**绝�
 ### ENGINE != dtbo 时的行为
 
 - **安装（customize.sh）**：计算引擎并写入 `/data/obk/engine.env`；不写 dtbo、不做 dtbo 环境校验、不进入「推荐/逐项/仅安装」问答；**安装仍会完成**（`installed` 标记、文件权限、unthrottle 配置与状态保留/迁移照常）。会输出原因、当前引擎、是否检测到 cvchg，以及「ChargeKit 不会写 dtbo」；`cvchg` 缺失时提示先安装 cvchg，不中断安装。
-- **开机（service.sh）**：写 `/data/obk/engine.env`，写一行日志说明原因与内核引擎状态后 `exit 0`；不写 dtbo、不启动 unthrottle/watchdog/cv_daemon、不改 `module.prop`、不做环境刷新。
+- **开机（service.sh）**：写 `/data/obk/engine.env`，写一行日志说明原因与内核引擎状态；不启动 unthrottle/watchdog/cv_daemon、不改 `module.prop`、不做环境刷新。`coexist` 且 BL 解锁/非越狱时，按配置写全量静态规则（PD/QC 27W、UFCS/PPS、soc_smooth 及用户开启项；重启生效）；`kernel/engine` 且此前写过 dtbo 时自动尝试还原为原厂。之后 `exit 0`。
 - **unthrottle（unthrottle/service.sh）**：启动后先检查引擎；`ENGINE != dtbo` 时写一行日志并 `exit 0`，不写任何 voter（watchdog 看到 0 会停止）。
 - 引擎判定每次安装/开机都会重新计算：之后若 BL 解锁且没有 cvchg/越狱，开机服务会回到 dtbo 路径；但 `ENGINE != dtbo` 期间完成的安装不会自动补写 dtbo，需要重启后在 WebUI 点应用（或重新安装）。
 

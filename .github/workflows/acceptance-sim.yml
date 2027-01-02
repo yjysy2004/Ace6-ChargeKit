@@ -35,6 +35,9 @@ jobs:
       - name: 3-mode mock acceptance (coexist apply/revert, policy, protocol detect)
         run: sh tests/test-modes.sh
 
+      - name: Lite gate tests
+        run: sh tests/test-lite.sh
+
       - name: Service simulation
         run: timeout 180 sh tests/test-service.sh
 

@@ -49,11 +49,11 @@ engine_select
 if [ "$ENGINE" != "dtbo" ]; then
     engine_env > "$DATA/engine.env" 2>/dev/null || true
     if [ "$KERNEL_ENGINE" = "cvchg" ]; then
-        log "引擎门禁：原因=$(engine_reason_cn)，内核引擎=cvchg（${CVCHG_STATE}）；本模块不写 dtbo、不启动 unthrottle/守护，跳过服务，由 cvchg 自行运行"
+        log "引擎门禁：原因=$(engine_reason_cn)，策略=${ENGINE_POLICY}，内核引擎=cvchg（${CVCHG_STATE}）；不启动 unthrottle/守护，由 cvchg 负责动态控制；分区静态规则按 coexist 规则处理"
     else
-        log "引擎门禁：原因=$(engine_reason_cn)，内核引擎=cvchg 缺失（未检测到）；本模块不写 dtbo、不启动 unthrottle/守护，跳过服务；请先安装 cvchg"
+        log "引擎门禁：原因=$(engine_reason_cn)，策略=${ENGINE_POLICY}，内核引擎=cvchg 缺失（未检测到）；不启动 unthrottle/守护，跳过服务；请先安装 cvchg"
     fi
-    # 默认 coexist（引擎 + dtbo）：引擎在跑时自动补最小静态项（PD/QC 27W），只写必要、不碰 UFCS/PPS/温控/深放。
+    # 默认 coexist（引擎 + dtbo）：分区优先，按配置写全量静态规则；引擎只做动态辅助。
     # 已写入则跳过；当前 boot 仍用旧 DT，需重启后内核才看到新值。失败只记日志，不阻塞引擎。
     if [ "$ENGINE_POLICY" = "coexist" ] && [ "$KERNEL_ENGINE" = "cvchg" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ] && [ -d "$PROF" ]; then
         # 分区优先（2027-01-02 master 定）：coexist 写**全量静态规则**（按配置：PD/QC 27W、UFCS/PPS、
@@ -86,6 +86,7 @@ if [ "$ENGINE" != "dtbo" ]; then
     fi
     exit 0
 fi
+engine_env > "$DATA/engine.env" 2>/dev/null || true
 
 chmod 0755 "$OBK" 2>/dev/null
 O="$OBK --profiles $PROF --root $DATA"

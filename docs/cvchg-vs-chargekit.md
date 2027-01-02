@@ -9,7 +9,7 @@
 
 ## 0. 先给结论
 
-1. **两条路线二选一，不能叠加**：cvchg 是「内核引擎」（Rust 静态主控 + 运行期 `cvchg.ko` kprobe）；ChargeKit 是「dtbo 引擎」（`obk` 改 DTBO 规则 + unthrottle 运行时剥离投票）。全功能 ChargeKit 检测到 cvchg 会让位；**Lite 也会检测 cvchg 并拒绝安装/停止服务，仍不能与 cvchg 同装**。
+1. **三模式（2027-01-02 起）**：`coexist`（默认，BL 解锁 + 永久 root：分区优先写全量静态规则，内核只做动态辅助）、`dtbo`（纯分区）、`engine`（纯引擎，临时越狱/BL 未解锁用）。**Lite 仍会检测 cvchg 并拒绝安装/停止服务，不能与 cvchg 同装**。
 2. **适用人群不同**：ChargeKit 要求 **BL 明确解锁**，Lite 还要求**永久 root**（越狱/临时 root 直接拒绝安装）；cvchg 不写分区，**原生支持伪回锁、越狱临时 root、Magisk/Kitsune**，但要求设备有 `oplus_chg_v2` + `/proc/oplus-votable`，且 KMI 匹配其内置 `.ko` 才有完整内核钩子能力。
 3. **我们的强项是参数**：Ace 6 上保持 **PD/QC 27W、UFCS 120W / 10.95A、PPS 10.95A（120W 协议标签）**，只支持 PLQ110，规则与设备实测风险都由本仓库承担。
 4. **cvchg 的强项是功能完整性与覆盖面**：连续恒压、30s 滑窗 PI 温控与壳温注入、夜间温控、系统旁路（PLC）让渡、关机截止电压解容（Mode A1）、55W PPS 解锁、4 协议握手详情、CSV 曲线、一键脱敏诊断包、零轮询 Netlink、在线更新、多机型自动标定。
@@ -87,14 +87,14 @@
 | 设备状态 | ChargeKit 全功能 | ChargeKit Lite | cvchg |
 |---|---|---|---|
 | BL 已解锁 + 永久 root + 未装 cvchg | dtbo 引擎可用 | 可用（目标用户） | 可装（需要有 oplus_chg_v2/votable 与匹配 KMI 才有完整能力） |
-| BL 已解锁 + 永久 root + 已装 cvchg | 检测到 cvchg → kernel 模式，只让位不加速 | **检测到 cvchg → 拒绝安装/停止服务，禁止同装** | 接管加速 |
+| BL 已解锁 + 永久 root + 已装 cvchg | `coexist`（默认）：分区写全量静态规则 + 内核动态辅助；也可切 `dtbo` 或 `engine` | **检测到 cvchg → 拒绝安装/停止服务，禁止同装** | 动态接管（PD/QC 由内核钩子或分区任一路） |
 | BL 锁定 / 伪回锁 / 越狱临时 root | kernel 模式，只让位 | **安装时直接拒绝** | 可用（不写分区） |
 | 未刷本项目内核 | 全功能按环境校验（stock/r2/uwu）；Lite 不校验内核白名单 | 不限内核（PLQ110 + dtbo 可读） | 不依赖本项目内核；看 KMI 与设备条件 |
 
-- 全功能 ChargeKit 的让位链路：`engine_select` 依次判断 `jailbreak → bl-locked → bl-unknown → cvchg-present`，任一命中即 `ENGINE=kernel`、`DTBO_WRITE_ALLOWED=0`，不写 dtbo、不启动 unthrottle/cv_daemon、不做环境刷新。
-- **隐形坑**：ChargeKit 之前写入 dtbo 的规则不会因为让位/卸载自动还原；改走 cvchg 前必须先把 dtbo 还原为原厂，否则原厂充电驱动仍会读旧 dtbo 规则，与 cvchg 的恒压/温控叠加。
+- 全功能 ChargeKit 选择链路：`jailbreak → bl-locked → bl-unknown → policy=dtbo → coexist(cvchg 在则 kernel) → coexist(无 cvchg 则 dtbo) → pure engine`；`ENGINE != dtbo` 时不启动 unthrottle/cv_daemon、不做环境刷新；`coexist` 的静态规则由开机服务写。
+- **dtbo 还原**：`kernel/engine` 模式启动会自动尝试还原本模块写过的 dtbo（当前 boot 仍用旧 DT，需重启）；`coexist` 保留静态规则、与内核动态辅助共存；WebUI 在 kernel/coexist（BL 解锁/非越狱）允许还原。
 - **Lite + cvchg 同装**：Lite 现会检测 cvchg（安装拒绝、运行跳过），但代码仍禁止同装；cvchg 同时用内核钩子 + 投票时不要与 ChargeKit unthrottle 并行。
-- **cvchg 已安装但 `.ko` 没加载**：全功能 ChargeKit 的 `cvchg_detect` 只要发现模块目录有 `bin/cvchg` 或 `bin/ko`（且无 disable/remove）就会判 `installed` 并让位；如果 cvchg 的内核模块因 KMI/权限失败未加载，结果可能是「两套都不加速」。装完 cvchg 务必看 `/sys/module/cvchg`、`dmesg` 与诊断页；确认 `CVCHG_STATE=running`。
+- **cvchg 已安装但 `.ko` 没加载**：默认 `coexist` 仍会写分区全量静态规则（静态功能可用），引擎动态部分等 `.ko` 加载成功后生效；若想完全退回纯 dtbo，可 `engine-policy.sh set dtbo` 并重启。装完 cvchg 仍建议看 `/sys/module/cvchg`、`dmesg` 与诊断页确认 `CVCHG_STATE=running`。
 
 ### 5.2 切换步骤（ChargeKit → cvchg）
 
