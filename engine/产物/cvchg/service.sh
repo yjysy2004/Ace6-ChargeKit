@@ -18,8 +18,14 @@ export CONF="$MODDIR/cvchg.conf"
 # 其他机型默认关闭，避免未验证机型被抬高 PD/QC 输入限流。
 if [ -x "$MODDIR/bin/pdqc-watch.sh" ]; then
     _pdqc=0
-    _model="$(getprop ro.product.vendor.name 2>/dev/null) $(getprop ro.product.device 2>/dev/null) $(getprop ro.product.model 2>/dev/null)"
-    [ -n "$_model" ] || _model="$(cat /proc/device-tree/model 2>/dev/null)"
+    _model=""
+    for _p in ro.product.vendor.name ro.product.device ro.product.model; do
+        _v="$(getprop "$_p" 2>/dev/null)"
+        [ -n "$_v" ] && _model="$_model $_v"
+    done
+    if [ -z "$_model" ]; then
+        _model="$(cat /proc/device-tree/model 2>/dev/null | tr -d '\000')"
+    fi
     case " $_model " in
         *" PLQ110 "*|*" OP6113L1 "*|*" OP6113L1CN "*|*" ktm "*|*" ossi "*) _pdqc=1 ;;
     esac
