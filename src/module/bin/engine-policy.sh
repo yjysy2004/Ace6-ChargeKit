@@ -8,7 +8,7 @@ MODDIR=${MODDIR:-/data/adb/modules/ace6_charge_kit}
 POLICY_FILE=${ACE6_ENGINE_POLICY_FILE:-$MODDIR/engine_policy}
 . "$MODDIR/lib/env.sh"
 cvchg_detect
-PROTO="$("$MODDIR/bin/protocol-detect.sh" 2>/dev/null)"
+PROTO="$(sh "$MODDIR/bin/protocol-detect.sh" 2>/dev/null)"
 REC=coexist
 if [ "$CVCHG_STATE" = "missing" ]; then
     REC=dtbo

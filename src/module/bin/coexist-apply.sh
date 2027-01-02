@@ -10,7 +10,7 @@ DATA=/data/obk
 . "$MODDIR/lib/env.sh"
 engine_select
 if [ -x "$MODDIR/bin/protocol-detect.sh" ]; then
-    _proto="$("$MODDIR/bin/protocol-detect.sh" 2>/dev/null)"
+    _proto="$(sh "$MODDIR/bin/protocol-detect.sh" 2>/dev/null)"
     echo "coexist: 协议识别 ${_proto:-unknown}"
     case "$_proto" in *'wired=0'*)
         echo "coexist: 未检测到有线基础（WIRED_ICL/电池节点），跳过静态项"; exit 4 ;;
