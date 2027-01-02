@@ -57,9 +57,25 @@ if [ "$ENGINE" != "dtbo" ]; then
     # 默认 coexist（引擎 + dtbo）：引擎在跑时自动补最小静态项（PD/QC 27W），只写必要、不碰 UFCS/PPS/温控/深放。
     # 已写入则跳过；当前 boot 仍用旧 DT，需重启后内核才看到新值。失败只记日志，不阻塞引擎。
     if [ "$ENGINE_POLICY" = "coexist" ] && [ "$KERNEL_ENGINE" = "cvchg" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ] && [ -d "$PROF_CO" ]; then
-        if sh "$MODDIR/bin/protocol-detect.sh" 2>/dev/null | grep -q 'wired=1'; then
+        # 内核 fork 的 PD/QC 27W 钩子通过 pdqc_cap_ma 直接抬 WIRED_ICL/SPEC_VOTER；钩子可用时
+        # dtbo 不再重复写 PD/QC 静态项（省分区、避免 DT 上限被引擎当 cap）。钩子不可用或被
+        # pdqc_27w=0 关闭时，才回退写分区 PD/QC 27W。
+        _ck_hook=0
+        _ck_dir="${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg}"
+        _pdqc_param="${ACE6_PDQC_PARAM:-/sys/module/cvchg/parameters/pdqc_cap_ma}"
+        if [ -e "$_pdqc_param" ]; then
+            _ck_hook=1
+            if [ -f "$_ck_dir/pdqc_27w" ]; then
+                case "$(cat "$_ck_dir/pdqc_27w" 2>/dev/null | tr -d '[:space:]')" in
+                    0|off|OFF|false|FALSE) _ck_hook=0 ;;
+                esac
+            fi
+        fi
+        if [ "$_ck_hook" = "1" ]; then
+            log "coexist：内核 PD/QC 27W 钩子可用（pdqc_cap_ma），dtbo 不写 PD/QC 静态项"
+        elif sh "$MODDIR/bin/protocol-detect.sh" 2>/dev/null | grep -q 'wired=1'; then
             if ! "$OBK" --profiles "$PROF_CO" --root "$DATA" --device PLQ110_E prof list 2>/dev/null | grep -q '已写入 dtbo'; then
-                log "coexist：尝试写入必要静态项（仅 PD/QC 27W）"
+                log "coexist：内核钩子不可用/被关闭，回退写 PD/QC 27W 静态项"
                 if "$OBK" --profiles "$PROF_CO" --root "$DATA" --device PLQ110_E prof apply >>"$LOG" 2>&1; then
                     log "coexist：PD/QC 27W 静态项已写入；重启后生效（当前 boot 仍用旧 DT）"
                 else

@@ -1,3 +1,9 @@
+# v1.4.14-ace6.59（内核 PD/QC 27W 优先，dtbo 仅必要回退）
+
+- coexist 下内核钩子可用时不写 dtbo PD/QC；不可用/关闭时才回退静态项。三包重编；真机未验收。
+
+---
+
 # v1.4.13-ace6.58（engine-policy 智能模式助手）
 
 - 新增 engine-policy.sh status/auto/set；按协议识别与 cvchg 状态推荐/切换模式；默认 coexist。三包重编；真机未验收。

@@ -56,6 +56,8 @@ grep -q '_ck_pol="coexist"' "$SVC" || fail "engine default policy must be coexis
 grep -q 'protocol-detect.sh' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist helper must use protocol detector"
 grep -q 'protocol-detect.sh' "$ROOT/src/module/service.sh" || fail "service must use protocol detector"
 grep -q 'profiles_coexist' "$ROOT/src/module/service.sh" || fail "coexist auto-apply missing"
+grep -q 'pdqc_cap_ma' "$ROOT/src/module/service.sh" || fail "coexist must prefer kernel PD/QC hook"
+grep -q '_ck_hook' "$ROOT/src/module/service.sh" || fail "coexist hook detection missing"
 grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
 grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"
 grep -q 'cvchg-present' "$ROOT/src/lite/customize.sh" || fail "Lite installer must reject cvchg"
