@@ -1,7 +1,7 @@
 # Ace6 ChargeKit GPL 引擎 v2.6.0-beta.1-ace6.1（cvchg fork）
 
 上游基线：aapplle/op13-cvchg `v2.6.0-beta.1`（commit `4af2796`，GPL-2.0-only，`versionCode=158`，`ko_abi=10`）。
-本 fork 由 `Ace6-ChargeKit` 仓库 `engine/` 源码构建（Rust 静态 `bin/cvchg` + 5 个 KMI `ko`），模块 ID 仍为 `cvchg`，许可 GPL-2.0-only。
+本 fork 由 `Ace6-ChargeKit` 仓库 `engine/` 源码构建（Rust 静态 `bin/cvchg`；当前发布包含 6.6/6.12-5/6.12-6/6.18 四个 KMI `ko`，6.1 因 runner 依赖安装阻塞未编出，缺省降级纯用户态），模块 ID 仍为 `cvchg`，许可 GPL-2.0-only。
 
 ## 继承上游 v2.6.0-beta.1
 
