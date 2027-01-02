@@ -15,7 +15,7 @@ grep -E '^(id|version|versionCode)=' /data/adb/modules/cvchg/module.prop 2>/dev/
 sh /data/adb/modules/ace6_charge_kit/bin/engine-status.sh 2>/dev/null
 ```
 
-记录：BL 状态（cmdline）、Root 管理器（FinaSU/KSU/APatch/Magisk）、当前内核（stock/uwu/R2）、`engine.env` 的 11 键。
+记录：BL 状态（cmdline）、Root 管理器（FinaSU/KSU/APatch/Magisk）、当前内核（stock/uwu/R2）、`engine.env` 的 12 键。
 
 ## 1. 纯 dtbo 路径（不装引擎 / 引擎禁用）
 

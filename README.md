@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.4.16-ace6.61`（审计 P1：引擎接管撤销运行时修改、策略 engine 别名、三模式文档/CI 收尾；真机未验证）
+- 版本：`v1.4.17-ace6.62`（整体查 bug：修复 mksh 下 unforce_all 失效、引擎让位缺 installed 标记、coexist 写死机型等；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.16-ace6.61（全功能）与 v1.4.16-lite-ace6.61（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.17-ace6.62（全功能）与 v1.4.17-lite-ace6.62（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -104,7 +104,7 @@
 - 首屏只等引擎门禁 + 第一帧监控：旧版约 12 次 root exec，现为 2 次（首屏后 120ms 再补 dmesg 与标题/功能数据）；功能/恒压/运行时解限/关于页首次进入才读。
 - 每轮 tick 从 3 次 root exec + 4 次 `dmesg` 降到 1 次 exec；`dmesg` 每 5 轮（约 10 秒）1 次并保留 PPS 缓存；tick 单飞防定时器叠加；只有监控页轮询，切页/隐藏时停表。
 - 指标格、电池信息、横幅、刻度改为复用节点只更新变化；`#refresh` 只刷当前页 + 引擎。
-- 引擎门禁、恒压读失败保护、还原指引、11 键显示等全部保留；模拟 harness 126/126 断言通过，`check.sh`/全部 host 测试通过；真机 WebView 尚未验收。
+- 引擎门禁、恒压读失败保护、还原指引、12 键显示等全部保留；模拟 harness 126/126 断言通过，`check.sh`/全部 host 测试通过；真机 WebView 尚未验收。
 
 ## 切页降载与左右滑动（v1.4.4）
 
@@ -125,7 +125,7 @@
 
 - 针对 v1.4.1 仍反馈卡顿：首屏不再 120ms 后后台跑 `dmesg` 与 `prof list`（标题先显示 `PLQ110 · Ace6 充电模块`，功能页首次进入才读并更新 12 项计数）。
 - 监控轮询从 2 秒放宽到 4 秒；PPS dmesg 仍每 5 轮（约 20 秒）一次，且可手动点刷新立即补一次；tick 单飞/非监控页停表保持。
-- 其余门禁、恒压失败保护、还原指引、11 键、保存/还原逻辑不变。
+- 其余门禁、恒压失败保护、还原指引、12 键、保存/还原逻辑不变。
 
 ## 审计修复摘要（v1.4.0）
 
@@ -134,7 +134,7 @@
 - 运行中每 5 秒重检引擎；一旦转为 kernel/未知，立即释放本 boot 的 voter/horae 并退出；`cv_daemon` 同步停止。
 - 开机等待加 300 秒上限，超时只记日志退出，不写设备状态。
 - 恒压 `cfg get/defaults` 读取失败时保留上次成功值并禁用保存，避免清空用户配置。
-- WebUI `#revert` 禁用时给出原厂 dtbo 恢复指引；11 键（含 `PROPS_SPOOFED`/`BL_SOURCE`）全部显示；恢复原厂 dtbo 步骤见本节与 NOTICE/README 上方。
+- WebUI `#revert` 禁用时给出原厂 dtbo 恢复指引；12 键（含 `PROPS_SPOOFED`/`BL_SOURCE`）全部显示；恢复原厂 dtbo 步骤见本节与 NOTICE/README 上方。
 - `tests/profiles.sha256` 纳入 `check.sh` 实际校验；修掉恒真断言；未改 Ace6 规则参数。
 - 三仓库致谢/许可已更新：battery-kit、charge-unthrottle（无 LICENSE 文件）；op13-cvchg（GPL-2.0-only；2027-01-02 起收编为 GPL 引擎，源码与许可全文保留）。
 - 已知限制：直接以 root 调用 `obk`/`ui-config.sh set` 仍可绕过前端门禁（服务层门禁仍阻止实际强制/写 dtbo）；真机与恢复环境未验收。

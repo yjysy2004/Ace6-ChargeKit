@@ -1,3 +1,9 @@
+# v1.4.17-ace6.62（整体查 bug 修复）
+
+- 修复 mksh 下 unforce_all 不释放；引擎让位缺 installed 标记；coexist 写死机型；文案与文档同步；新增 mksh CI。三包重编；真机未验收。
+
+---
+
 # v1.4.16-ace6.61（审计 P1/P2 收尾）
 
 - 引擎接管撤销运行时修改（fake_temp/lock_votes/proto/cv_daemon）；策略 engine 别名修复；文档/CI 收尾；三包重编；真机未验收。

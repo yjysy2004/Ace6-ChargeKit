@@ -696,7 +696,7 @@ function engineEnvText(e) {
   if (e && e.VB_STATE) parts.push('VB ' + (VB_ZH[e.VB_STATE] || e.VB_STATE));
   if (e && e.FLASH_LOCKED === '1') parts.push('flash 已锁');
   if (e && e.JAILBREAK === '1') parts.push('已越狱');
-  /* 11 键契约新增项：旧后端没有这两键时不显示，不报错 */
+  /* 12 键契约新增项：旧后端没有这两键时不显示，不报错 */
   if (e && e.BL_SOURCE) parts.push('判定来源 ' + (BL_SOURCE_ZH[e.BL_SOURCE] || e.BL_SOURCE));
   if (e && e.PROPS_SPOOFED === '1') parts.push('属性被 resetprop 伪装（以 cmdline 为准）');
   return parts.join(' · ');
@@ -717,9 +717,11 @@ function engineStatusText() {
   const brief = engineBriefEnv(e);
   const tail = brief ? ' · ' + brief : '';
   if (e.ENGINE === 'kernel') {
-    return (engineCvchgMissing()
-      ? '内核引擎 · 未检测到 cvchg · 已禁用写入'
-      : '内核引擎 · cvchg ' + cvchgText(e) + ' · ChargeKit 不写 dtbo') + tail;
+    if (engineCvchgMissing()) return '内核引擎 · 未检测到 cvchg · 已禁用写入' + tail;
+    const mode = e.ENGINE_POLICY === 'coexist'
+      ? '引擎动态 + 分区静态规则（开机服务写入）'
+      : 'ChargeKit 不写 dtbo';
+    return '内核引擎 · cvchg ' + cvchgText(e) + ' · ' + mode + tail;
   }
   const cvNote = (e.CVCHG_STATE && e.CVCHG_STATE !== 'missing')
     ? ' · cvchg ' + cvchgText(e) + '（策略=' + (e.ENGINE_POLICY || 'coexist') + '）'
@@ -731,7 +733,7 @@ function engineShortBlock() {
   const e = S.engine;
   if (!e) return '正在检测引擎状态';
   if (!e.ok) return '引擎状态读取失败';
-  if (e.ENGINE === 'kernel') return '内核引擎模式，不写 dtbo';
+  if (e.ENGINE === 'kernel') return e.ENGINE_POLICY === 'coexist' ? 'coexist：分区静态规则由开机服务写入，引擎动态控制' : '内核引擎模式，不写 dtbo';
   return '当前不允许写入 dtbo';
 }
 

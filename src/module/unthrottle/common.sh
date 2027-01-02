@@ -382,7 +382,7 @@ unforce_all() {
     list=$(awk -F'|' -v o="$OWNER_ID" '$2==o { print $1 "|" $3 }' "$VOTERS" 2>/dev/null)
     [ -n "$list" ] || return 0
     for item in $list; do
-        v=${item%%|*}; b=${item#*|}
+        v=${item%%\|*}; b=${item#*\|}
         if [ "$b" != "$BOOT_ID" ]; then
             log "$v 属于上次启动（boot ${b:-?}），不清理系统值，仅移除记录"
             state_drop "$v"

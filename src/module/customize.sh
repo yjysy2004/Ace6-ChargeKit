@@ -172,23 +172,32 @@ if [ "$ENGINE" != "dtbo" ]; then
         jailbreak)     ui_print "  原因：越狱临时 root（LKM late-load）下写 dtbo 不安全。" ;;
         bl-locked)     ui_print "  原因：Bootloader 显示已锁定，禁止写 dtbo。" ;;
         bl-unknown)    ui_print "  原因：Bootloader 状态未知（cmdline 冲突/异常，或读不到）；按保守策略禁止写 dtbo。" ;;
-        cvchg-present) ui_print "  原因：检测到 cvchg 内核引擎（${CVCHG_STATE}）；装了 cvchg 就让它接管，避免同时抢 voter。" ;;
+        cvchg-present) ui_print "  原因：检测到 cvchg 内核引擎（${CVCHG_STATE}）；按 ${ENGINE_POLICY} 模式处理。" ;;
         *)             ui_print "  原因：${ENGINE_REASON:-未知}。" ;;
     esac
     if [ "$KERNEL_ENGINE" = "cvchg" ]; then
-        ui_print "  内核引擎：cvchg 已就绪（${CVCHG_STATE}），充电控制交给它。"
+        ui_print "  内核引擎：cvchg 已就绪（${CVCHG_STATE}），动态控制交给它。"
     else
         ui_print "  内核引擎：缺少 cvchg（未检测到安装或运行）。"
-        ui_print "  请先安装 cvchg 内核引擎；本模块仍会完成安装，但本次不写 dtbo。"
+        ui_print "  请先安装 cvchg 内核引擎；本模块仍会完成安装。"
     fi
-    ui_print "  ChargeKit 本次不会写 dtbo，也不会启动 unthrottle 投票剥离；"
+    if [ "$ENGINE_POLICY" = "coexist" ]; then
+        ui_print "  coexist：安装时不写 dtbo；开机服务会按配置写入全量静态规则（重启生效），"
+        ui_print "  内核只做动态辅助；不会启动 unthrottle 投票剥离。"
+    else
+        ui_print "  ${ENGINE_POLICY}：不写 dtbo，也不启动 unthrottle 投票剥离。"
+    fi
     ui_print "  安装方式选择（推荐/逐项/仅安装）已跳过。"
     ui_print "  引擎状态已写入 $DATA/engine.env"
     ui_nl
     preserve_runtime_data
     finish_install
     ui_br
-    ui_print "  安装完成（内核引擎模式；dtbo 未改动）"
+    if [ "$ENGINE_POLICY" = "coexist" ]; then
+        ui_print "  安装完成（coexist：安装时 dtbo 未改动；重启后开机服务写入静态规则）"
+    else
+        ui_print "  安装完成（${ENGINE_POLICY} 模式；dtbo 未改动）"
+    fi
     ui_br
     ui_nl
     exit 0

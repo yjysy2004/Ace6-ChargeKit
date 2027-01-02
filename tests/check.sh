@@ -169,7 +169,7 @@ assert 'preserve_runtime_data' in custom and 'finish_install' in custom
 assert 'migrate_legacy_defaults_once' in custom and '.ace6_ut_defaults_v1' in custom, "legacy default migration must be one-shot"
 assert custom.count('preserve_runtime_data') >= 3, "preserve_runtime_data must stay in both install branches"
 assert 'set SCREEN_RELAX 0 THERMAL_RELAX 0 STOP_HORAE 0' in custom
-assert '请先安装 cvchg' in custom and '不会写 dtbo' in custom
+assert '请先安装 cvchg' in custom and 'coexist：安装时不写 dtbo' in custom and '开机服务会按配置写入全量静态规则' in custom
 assert '检测到 KSU 越狱模式' not in custom and '检测到 KSU 越狱模式' not in msvc
 assert '. "$MODDIR/lib/env.sh"' in msvc and 'engine_select' in msvc and 'engine.env' in msvc
 assert 'ENGINE" != "dtbo"' in msvc and '不写 dtbo' in msvc and '内核引擎' in msvc and 'engine_reason_cn' in msvc
@@ -229,7 +229,8 @@ grep -q 'engine_select' "$MOD/customize.sh" || fail "customize engine gate"
 grep -q 'ENGINE" != "dtbo"' "$MOD/customize.sh" || fail "customize engine branch"
 grep -q 'engine.env' "$MOD/customize.sh" || fail "customize engine.env"
 grep -q '请先安装 cvchg' "$MOD/customize.sh" || fail "customize cvchg hint"
-grep -q '不会写 dtbo' "$MOD/customize.sh" || fail "customize no-dtbo notice"
+grep -q '安装时不写 dtbo' "$MOD/customize.sh" || fail "customize no-dtbo notice"
+grep -q '开机服务会按配置写入全量静态规则' "$MOD/customize.sh" || fail "customize coexist notice"
 ! grep -q '检测到 KSU 越狱模式' "$MOD/customize.sh" || fail "customize must not abort on jailbreak"
 grep -q 'engine_select' "$MOD/service.sh" || fail "service engine gate"
 grep -q 'engine.env' "$MOD/service.sh" || fail "service engine.env"

@@ -49,7 +49,6 @@ grep -q 'pdqc-watch.pid' "$WATCH" || fail "watcher pidfile missing"
 grep -q '/proc/\$old/cmdline' "$WATCH" || fail "watcher must verify pidfile PID identity"
 grep -q '.cvchg.lock' "$WATCH" || fail "watcher must gate on controller lock"
 grep -q 'engine_policy_read' "$ROOT/src/module/lib/env.sh" || fail "engine policy switch missing"
-grep -q 'echos' "$ROOT/src/module/bin/coexist-apply.sh" 2>/dev/null || true
 grep -q 'coexist-apply.sh' "$ROOT/README.md" || fail "coexist helper not documented"
 grep -q 'yield to ChargeKit dtbo' "$SVC" || fail "engine service yield missing"
 grep -q '_ck_pol="coexist"' "$SVC" || fail "engine default policy must be coexist"
@@ -61,7 +60,8 @@ grep -q 'batt lockvotes off' "$ROOT/src/module/unthrottle/service.sh" || fail "u
 grep -q 'batt proto "\$_p" on' "$ROOT/src/module/unthrottle/service.sh" || fail "undo proto missing"
 grep -q 'dtbo|kernel|engine|coexist' "$ROOT/src/module/lib/env.sh" || fail "engine alias parse missing"
 grep -q 'ENGINE_POLICY" = "coexist"' "$ROOT/src/module/service.sh" || fail "coexist auto-apply missing"
-grep -q -e '--profiles "$PROF" --root "$DATA" --device PLQ110 prof apply' "$ROOT/src/module/service.sh" || fail "coexist must apply full profile"
+grep -q -e '--profiles "$PROF" --root "$DATA" prof apply' "$ROOT/src/module/service.sh" || fail "coexist must apply full profile"
+grep -qF -e '--root "$DATA" prof apply' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist-apply must auto-detect device"
 grep -q 'ufcs120_pps65' "$ROOT/src/module/profiles/PLQ110.rule" || fail "full static rule must include UFCS/PPS"
 grep -q 'soc_smooth' "$ROOT/src/module/profiles/PLQ110.rule" || fail "full static rule must include soc_smooth"
 grep -q 'profiles "$PROF"' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist helper must apply full profile"
@@ -215,6 +215,7 @@ os.chmod(stub, 0o755)
 import shutil; shutil.copy(svc, os.path.join(eng, 'service.sh'))
 ck = os.path.join(root, 'ck'); os.makedirs(os.path.join(ck, 'lib'))
 shutil.copy(envsh, os.path.join(ck, 'lib', 'env.sh'))
+open(os.path.join(ck, 'installed'), 'w').close()
 gp = os.path.join(root, 'getprop'); open(gp, 'w').write('#!/bin/sh\nexit 0\n'); os.chmod(gp, 0o755)
 cmd = os.path.join(root, 'cmd'); open(cmd, 'w').write('androidboot.verifiedbootstate=orange androidboot.flash.locked=0\n')
 def run(policy=None, locked=False, noc=False):
@@ -243,10 +244,14 @@ rc, ran, yl = run(policy='coexist')     # coexist -> engine runs
 assert rc == 0 and ran and not yl, 'coexist policy: engine must run'
 rc, ran, yl = run(locked=True)          # BL locked -> ChargeKit cannot dtbo -> engine runs
 assert rc == 0 and ran and not yl, 'BL locked: engine must run'
+os.unlink(os.path.join(ck, 'installed'))
+rc, ran, yl = run(policy='dtbo')        # incomplete ChargeKit (no installed marker) -> engine must run
+assert rc == 0 and ran and not yl, 'incomplete ChargeKit: engine must run'
+open(os.path.join(ck, 'installed'), 'w').close()
 shutil.rmtree(os.path.join(ck, 'lib'))
 rc, ran, yl = run()                     # no ChargeKit -> pure engine runs
 assert rc == 0 and ran and not yl, 'no ChargeKit: pure engine must run'
-print('engine yield behaviour: default coexist / dtbo yields / kernel/coexist run / BL locked / no ChargeKit OK')
+print('engine yield behaviour: default coexist / dtbo yields / kernel/coexist run / BL locked / incomplete ChargeKit / no ChargeKit OK')
 PYTEST
 
 echo "== protocol detector =="

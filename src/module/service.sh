@@ -49,7 +49,11 @@ engine_select
 if [ "$ENGINE" != "dtbo" ]; then
     engine_env > "$DATA/engine.env" 2>/dev/null || true
     if [ "$KERNEL_ENGINE" = "cvchg" ]; then
-        log "引擎门禁：原因=$(engine_reason_cn)，策略=${ENGINE_POLICY}，内核引擎=cvchg（${CVCHG_STATE}）；不启动 unthrottle/守护，由 cvchg 负责动态控制；分区静态规则按 coexist 规则处理"
+        if [ "$ENGINE_POLICY" = "coexist" ]; then
+            log "引擎门禁：原因=$(engine_reason_cn)，策略=coexist，内核引擎=cvchg（${CVCHG_STATE}）；不启动 unthrottle/守护，由 cvchg 负责动态控制；分区静态规则按 coexist 处理"
+        else
+            log "引擎门禁：原因=$(engine_reason_cn)，策略=${ENGINE_POLICY}，内核引擎=cvchg（${CVCHG_STATE}）；不启动 unthrottle/守护，不写 dtbo，由 cvchg 负责动态控制"
+        fi
     else
         log "引擎门禁：原因=$(engine_reason_cn)，策略=${ENGINE_POLICY}，内核引擎=cvchg 缺失（未检测到）；不启动 unthrottle/守护，跳过服务；请先安装 cvchg"
     fi
@@ -60,9 +64,9 @@ if [ "$ENGINE" != "dtbo" ]; then
         # soc_smooth，及用户开启的 rm_lcf/ddrc/batt_therm 等）；内核只做动态辅助（闭环、PI 温控、
         # 旁路、Mode A1、诊断），内核不稳定时静态功能仍在。
         if sh "$MODDIR/bin/protocol-detect.sh" 2>/dev/null | grep -q 'wired=1'; then
-            if ! "$OBK" --profiles "$PROF" --root "$DATA" --device PLQ110 prof list 2>/dev/null | grep -q '已写入 dtbo'; then
+            if ! "$OBK" --profiles "$PROF" --root "$DATA" prof list 2>/dev/null | grep -q '已写入 dtbo'; then
                 log "coexist：尝试写入全量静态规则（按当前配置）"
-                if "$OBK" --profiles "$PROF" --root "$DATA" --device PLQ110 prof apply >>"$LOG" 2>&1; then
+                if "$OBK" --profiles "$PROF" --root "$DATA" prof apply >>"$LOG" 2>&1; then
                     log "coexist：全量静态规则已写入；重启后生效（当前 boot 仍用旧 DT）；内核只辅助动态控制"
                 else
                     log "coexist：静态规则写入失败（可能缺快照/节点不匹配）；可用 bin/coexist-apply.sh 手动处理"
@@ -74,7 +78,7 @@ if [ "$ENGINE" != "dtbo" ]; then
     fi
     # 纯引擎（kernel）且本模块此前写过 dtbo：引擎会读 DT 里的 UFCS/PPS 上限，静态规则可能变成它的 cap。
     # 自动把 dtbo 还原为原厂（当前 boot 仍用旧 DT，需重启才让内核看到原厂值）；失败则提示手动还原。
-    if [ "$ENGINE_REASON" = "cvchg-present" ] && [ "$ENGINE_POLICY" = "kernel" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ]; then
+    if [ "$ENGINE_POLICY" = "kernel" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ]; then
         if "$OBK" --profiles "$PROF" --root "$DATA" prof list 2>/dev/null | grep -q '已写入 dtbo'; then
             log "引擎门禁：内核优先且 dtbo 仍为本模块修改版，尝试还原为原厂（当前 boot 仍用旧 DT，重启后生效）"
             if sh "$MODDIR/bin/dtbo-guard.sh" pre-revert >/dev/null 2>&1 && "$OBK" --profiles "$PROF" --root "$DATA" prof revert >>"$LOG" 2>&1; then

@@ -12,10 +12,10 @@ CONF=$MODDIR/config.conf
 OBK="$ROOTMOD/bin/obk"
 PROF="$ROOTMOD/profiles"
 OBK_DATA=/data/obk
+_obk() { "$OBK" --profiles "$PROF" --root "$OBK_DATA" "$@"; }
 undo_runtime_changes() {
     [ -x "$OBK" ] || return 0
     [ -d "$PROF" ] || return 0
-    _obk() { "$OBK" --profiles "$PROF" --root "$OBK_DATA" "$@"; }
     # 恒压守护
     _cv=$(_obk cfg get cv_daemon 2>/dev/null)
     if [ "$_cv" = "1" ]; then

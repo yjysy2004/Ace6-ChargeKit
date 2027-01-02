@@ -23,7 +23,7 @@ else
         *)                  REC=coexist ;;
     esac
 fi
-CUR="$(ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$POLICY_FILE" engine_policy_read)"
+CUR="$(unset ACE6_ENGINE_POLICY; ACE6_ENGINE_POLICY_FILE="$POLICY_FILE" engine_policy_read)"
 echo_mode=""
 case "${1:-status}" in
     status)
