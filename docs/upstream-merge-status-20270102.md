@@ -29,3 +29,9 @@
 1. 在 Actions 用 zig 重建 musl 版 `obk v1.0.3` 并回归（替换当前 glibc-static 840KB 版）；PLQ110 真机 dtbo 应用/还原逐字节验证。
 2. dtbo 优先 + 内核互补共存的统合实现与审核（见审核文档 §4）。
 3. 真机验收：PD/QC 27W、引擎/分区共存、越狱纯引擎路径。
+
+## 5. ddrc 合并的已知风险（P1-3，保持默认关闭）
+
+- `common.rule` 的 `ddrc` 段沿用上游 v1.0.3 语义：`witness deep_spec,count_step == <0 0 0>`、`each ddrc_strategy*/...`、`each oplus_spec,term_volt = <$uv $uv-1 $uv-2>`；`verify` 仍只检查 `deep_spec,count_step` 与 `deep_spec,term_coeff`，不覆盖 `term_volt` / `ddrc_strategy_1`。
+- 风险：① 若 PLQ110 原厂 `count_step` 恰为 `<0 0 0>`，`witness` 可能误判已改动；② 旧版 ddrc 用户升级后只差新字段时，`prof list` 可能显示已解除但 `term_volt` 未写；③ `term_volt` 节点是否存在/取值是否安全未真机验证。`verify` 无法简单加 `node &oplus_spec` 强制校验（无该节点的机型会 apply 失败），故未改规则。
+- 缓解：`ddrc` 默认关闭（`common.rule` `default off`，`.ace6_defaults_v1` 迁移同样设 0）；文档与 WebUI 均提示未真机验收；决定开启前先读取原厂节点并备份。真机验收（PLQ110）仍待做，且按要求 Ace 6 不参与当前评估。

@@ -55,3 +55,13 @@
 - `engine-policy.sh`：`auto` 按“越狱/BL 未解锁→引擎；BL 解锁+root→有 cvchg 则 coexist，无则 dtbo”推荐并切换。
 - PD/QC 27W 内核钩子：所有机型默认开启、目标 `auto` 读取 `WIRED_ICL` 原厂 `SPEC_VOTER`（<3000→3000，3000–5000 保持，>5000→5000，缺失→3000）；`pdqc_27w=0` 关闭。
 - 形式化模型更新到 HEAD。再核结果：**61 checks，0 硬不变量失败、0 counterexample**；覆盖默认全机型开启、动态目标模型、三模式选择与引擎让位行为。真机验收按 master 要求暂缓（Ace 6 不参与评估）。
+
+## 6. 第 4 轮审计剩余项处理（v1.4.16，2027-01-02）
+
+- P1-1 让位不撤销运行时修改：**已修**。`unthrottle/service.sh` 在引擎门禁/运行中切换让位时调用 `undo_runtime_changes`（停 cv_daemon、`faketemp off`、`lockvotes off`、关闭的协议恢复 on，仅撤销当前处于生效/开启态的项）；`test-service.sh` 新增 6 项断言。
+- P1-2 stale `.cvchg.lock`：**已不再作为门禁输入**（coexist 默认对 `installed` 即让位、engine 策略恒内核；锁只由 cvchg 自身 `clean_stale_cvchg_lock` 清理）；当前风险是“已安装但引擎起不来仍让位”，已由 coexist 分区静态规则兜底静态功能。`cvchg_detect` 仍按 sysfs/模块文件判 running/installed。
+- P1-3 ddrc witness/verify：**保留风险**（规则语义未变、默认关闭），记录在 `docs/upstream-merge-status-20270102.md` §5；未做真机逐字节验证。
+- P1-4 installed/无锁提示与 `KERNEL_ENGINE` 语义：**部分修**。`service.sh` 的 dtbo 路径也写 `engine.env`；README 补充 `KERNEL_ENGINE` 不等于运行中；WebUI 在 dtbo + cvchg 已安装时显示 `cvchg 已安装（策略=…）`；coexist 文案更新为“分区全量静态规则 + 内核动态辅助”。
+- P1-5 形式化模型：**已修**，模型默认快照为 HEAD、61 checks / 0 counterexample；内嵌模型改为三模式并含 Lite 拒绝 cvchg。
+- P2-2：`reset_env` 清理 `logs/`；`test-lite.sh` 加入 CI 与 `acceptance-sim.yml`；P2-3：`obk-musl.yml` 固定上游 commit `5caa46b3193937c75fe63d57421aca2149229b54`；P2-4 文档已按三模式更新。
+- 修复的额外缺陷：`engine_policy` 文件写 `engine` 时 `engine_policy_read` 未识别（回退 coexist）；`undo_runtime_changes` 中 `$_O` 带空格被引号包成单命令导致撤销不执行——均已修并测试。
