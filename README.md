@@ -33,7 +33,7 @@
 - **互补融合**：本 fork 把 Ace 6 的 `pdqc_27w`（PD/QC 27W）接进引擎内核模块：`WIRED_ICL`/`SPEC_VOTER` 从原厂 2000mA 抬到 3000mA；只抬 `SPEC_VOTER`、不降值、跳过 500mA 升降压瞬态，其他既有 voter 仍由 Min 生效；看守从 OPLUS `battery_log` 读 `charge_type`，等待 ko 参数+控制器锁后工作，随引擎停止/禁用/卸载清 0；默认只对 Ace 6 开启，其他机型默认关闭（`/data/adb/modules/cvchg/pdqc_27w` 可覆盖）。
 - ChargeKit 全功能版检测到 `/data/adb/modules/cvchg` 会让位（`ENGINE=kernel`）；Lite 禁止与引擎同装；切换前先还原 dtbo。
 - 引擎发布 ZIP 由本仓库源码构建（Rust `bin/cvchg` + 5 个 KMI `ko`）；`engine/src`、`engine/abi` 完整保留；详见 [engine/ACE6-FORK.md](engine/ACE6-FORK.md)。
-- 审核/形式化：[交叉审核与修复状态](docs/audit-and-formal-verification-20270102.md)、[形式化报告](docs/reviews/formal-invariants-pdqc-20270102.md)、[可运行模型](docs/formal-model/README.md)。
+- 审核/形式化/真机：[交叉审核与修复状态](docs/audit-and-formal-verification-20270102.md)、[真机验收清单](docs/device-acceptance-20270102.md)、[形式化报告](docs/reviews/formal-invariants-pdqc-20270102.md)、[可运行模型](docs/formal-model/README.md)。
 
 ## 借鉴与致谢
 
