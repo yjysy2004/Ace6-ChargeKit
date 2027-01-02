@@ -1,5 +1,8 @@
 # 上游参数表参考：oplus-battery-kit v1.0.2（8 机型 / 17 设备 ID）
 
+> **上游更新（2027-01-02）**：上游已到 `v1.0.3`（`5caa46b`），`PLQ110.rule` 未变；`common.rule` 的 `ddrc` 增强依赖 v1.0.3 的 `obk` 语法（`witness prop ==`、`$uv-1`），本仓库当前 `bin/obk` 仍是 v1.0.2，故尚未合并；详见 [upstream-merge-status-20270102.md](upstream-merge-status-20270102.md)。
+
+
 > **仅供研究/参考，不是运行时数据库，也未获上游明示再分发许可。**
 > 来源：[SkyBlue997/oplus-battery-kit](https://github.com/SkyBlue997/oplus-battery-kit) `v1.0.2`（`main @ 4a2b6e5`，2026-12-24），`module/profiles/` 与 `devices.map`。该仓库当前 **没有 LICENSE 文件**；本表是对其公开参数值的整理，版权/权利归原作者；若原作者要求会移除。
 > 本仓库运行期仍只支持 PLQ110（Ace 6）；**Ace 6 当前参数保持不变**，本表不参与运行期；其他机型不得照抄。

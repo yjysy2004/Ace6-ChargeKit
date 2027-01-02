@@ -23,6 +23,10 @@
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
 
+## 上游合并状态
+
+- battery-kit 已到 v1.0.3；`PLQ110.rule` 未变，`common.rule` 的 `ddrc` 增强依赖 v1.0.3 `obk` 语法，当前 `bin/obk` 仍是 v1.0.2，尚未合并；charge-unthrottle HEAD 仍是 v2.1，无新提交。详见 [docs/upstream-merge-status-20270102.md](docs/upstream-merge-status-20270102.md)。
+
 ## GPL 引擎模块（v2.6.0-beta.1-ace6.1，cvchg fork）
 
 - `engine/` 收编了 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg) `v2.6.0-beta.1`（GPL-2.0-only）源码，提供**多机型 + 运行时读取设备树/机型自动标定 + 最新连续 CC/CV 算法**；它是独立模块 ZIP（模块 ID 仍为 `cvchg`），与 ChargeKit dtbo 模块分开安装。
