@@ -4,13 +4,13 @@
 
 - 本地克隆：`/root/upstream-bk`（HEAD `5caa46b v1.0.3 补全各机型的深放降容规则`）；本仓库基线已从 v1.0.2 升到 v1.0.3。
 - **已合并**：
-  - `src/module/bin/obk`：用上游 **v1.0.3 源码**（`src/*.c`）以 `aarch64-linux-gnu-gcc -static` 重新构建（当前约 840KB，glibc-static；上游发行版是 musl 约 149KB）。`obk 1.0.3` 能解析 `witness 属性 == 值` 与 `$uv-1/$uv+10`。
+  - `src/module/bin/obk`：用上游 **v1.0.3 源码**（`src/*.c`）经 `.github/workflows/obk-musl.yml`（zig 0.13.0）构建为 `aarch64-linux-musl` 静态二进制（152KB；SHA-256 `450378ce…`）。`obk 1.0.3` 能解析 `witness 属性 == 值` 与 `$uv-1/$uv+10`。
   - `src/module/profiles/common.rule`：并入 v1.0.3 的 `ddrc` 增强（`witness deep_spec,count_step == <0 0 0>`、双电量计 `ddrc_strategy*/...`、`each oplus_spec,term_volt = <$uv $uv-1 $uv-2>`），同时**保持我们的保守自定义**：`rm_lcf`/`ddrc`/`lock_votes` 默认关闭，去掉上游 `hm_gki` 段，`PLQ110.rule` 参数不变。
   - `tests/profiles.sha256` 已更新；Host 全套测试、`obk prof list` 规则解析通过。
 - **未合并/保留**：
   - 上游其他机型规则（PJZ110/PKR110/RMX5010/RMX5200）的深放改动不纳入我们单机型运行期；仅作参考。
   - 上游 `ddrc` 默认 `on` 与部分机型 2.8V 低于官方的风险不照搬；PLQ110 上仍默认关，需用户主动开启。
-  - 上游 v1.0.3 的 `obk` 是 musl 静态；我们因本机无 zig/musl 交叉工具链先用 glibc-static 构建。**建议后续在 Actions 用 zig 重建 musl 版并比对 SHA/体积**；当前版本已在 Host 通过测试与规则解析，PLQ110 真机 dtbo 应用/还原待验收。
+  - Actions 已用 zig 重建 musl 版并替换 glibc-static 版；Host 测试与规则解析通过，PLQ110 真机 dtbo 应用/还原仍待验收。
 - 许可证：上游仍无 LICENSE；保持署名与“若作者异议会调整/下架”。
 
 ## 2. benbaobaoshigemi/oplus-charge-unthrottle
