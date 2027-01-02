@@ -279,10 +279,12 @@ jobs:
           ls -lh _ko_all
           ENGINE_RUST_BIN="$PWD/_ci_artifacts/cvchg-rust-bin/cvchg" ENGINE_KO_DIR="$PWD/_ko_all" bash build-engine.sh
           ls -lh dist/Ace6-ChargeKit-Engine-*.zip
-          unzip -p dist/Ace6-ChargeKit-Engine-*.zip module.prop | head -6
-          unzip -l dist/Ace6-ChargeKit-Engine-*.zip | grep -E 'bin/cvchg$|bin/ko/|pdqc-watch' | head -20
-          unzip -p dist/Ace6-ChargeKit-Engine-*.zip bin/ko/6.6-android15-8-4k.ko | sha256sum
-          unzip -p dist/Ace6-ChargeKit-Engine-*.zip bin/cvchg | sha256sum
+          ENGINE_ZIP=$(ls dist/Ace6-ChargeKit-Engine-*.zip | grep -v -- '-source.zip' | head -1)
+          test -n "$ENGINE_ZIP"
+          unzip -p "$ENGINE_ZIP" module.prop | head -6
+          unzip -l "$ENGINE_ZIP" | grep -E 'bin/cvchg$|bin/ko/|pdqc-watch' | head -20
+          unzip -p "$ENGINE_ZIP" bin/ko/6.6-android15-8-4k.ko | sha256sum
+          unzip -p "$ENGINE_ZIP" bin/cvchg | sha256sum
 
       - name: Upload GPL engine artifacts
         uses: actions/upload-artifact@v4

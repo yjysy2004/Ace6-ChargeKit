@@ -34,6 +34,9 @@ jobs:
       - name: DTBO backup SHA256 / restore guard host tests
         run: sh tests/test-dtbo.sh
 
+      - name: GPL engine PD/QC 27W invariant checks
+        run: sh tests/test-engine-pdqc.sh
+
       - name: Build module zip
         run: bash build.sh
 

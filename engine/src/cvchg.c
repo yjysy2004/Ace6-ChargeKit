@@ -58,6 +58,7 @@
 #include <linux/kprobes.h>
 #include <linux/module.h>
 #include <linux/moduleparam.h>
+#include <linux/jiffies.h>
 #include <linux/types.h>
 
 /* 手写 itoa：只读参数的格式化，避免引入 scnprintf 的未导出符号 */
@@ -147,10 +148,38 @@ static bool full_debug;
 module_param(full_debug, bool, 0644);
 MODULE_PARM_DESC(full_debug, "1 = verbose kmsg for full_hook");
 
-/* PD/QC 27W（WIRED_ICL SPEC_VOTER 抬升）：默认 0 关闭；由用户态看守按需写入目标 mA。*/
+/* PD/QC 27W（WIRED_ICL SPEC_VOTER 抬升）：默认 0 关闭；由用户态看守按需写入目标 mA。
+ * 看守每秒刷新一次写同一个值，以更新 pdqc_cap_updated；若看守死亡超过 3 秒，
+ * 钩子自动按无效处理（失败安全），避免残留开启时把 DCP 等模式误抬。*/
 static int pdqc_cap_ma;
-module_param(pdqc_cap_ma, int, 0644);
-MODULE_PARM_DESC(pdqc_cap_ma, "0 = off; >0 = raise WIRED_ICL SPEC_VOTER to this mA (PD/QC 27W; skip <800mA transients)");
+static unsigned long pdqc_cap_updated;
+#define PDQC_CAP_MAX_MA 5000
+#define PDQC_CAP_FRESH_JIFFIES (3 * HZ)
+static int pdqc_cap_set(const char *val, const struct kernel_param *kp)
+{
+	int v = 0, ret = kstrtoint(val, 0, &v);
+
+	if (ret)
+		return ret;
+	if (v < 0 || v > PDQC_CAP_MAX_MA)
+		return -EINVAL;
+	WRITE_ONCE(pdqc_cap_ma, v);
+	WRITE_ONCE(pdqc_cap_updated, jiffies);
+	return 0;
+}
+static int pdqc_cap_get(char *buf, const struct kernel_param *kp)
+{
+	int n = int_str(buf, READ_ONCE(pdqc_cap_ma));
+
+	buf[n++] = '\n';
+	return n;
+}
+static const struct kernel_param_ops pdqc_cap_ops = {
+	.set = pdqc_cap_set,
+	.get = pdqc_cap_get,
+};
+module_param_cb(pdqc_cap_ma, &pdqc_cap_ops, &pdqc_cap_ma, 0644);
+MODULE_PARM_DESC(pdqc_cap_ma, "0 = off; 800..5000 = raise WIRED_ICL SPEC_VOTER to this mA (PD/QC 27W; <800mA transients skipped)");
 
 static bool pdqc_debug;
 module_param(pdqc_debug, bool, 0644);
@@ -316,8 +345,10 @@ static int vote_pre(struct kprobe *kp, struct pt_regs *regs)
 	bool fh = READ_ONCE(full_hook);
 	bool sfh = READ_ONCE(svooc_full_hook);
 	int pdqc_cap = READ_ONCE(pdqc_cap_ma);
+	unsigned long pdqc_age = jiffies - READ_ONCE(pdqc_cap_updated);
 
-	if (pdqc_cap > 0 && ((u32)regs->regs[2] & 1u) &&
+	if (pdqc_cap > 0 && pdqc_age < PDQC_CAP_FRESH_JIFFIES &&
+	    ((u32)regs->regs[2] & 1u) &&
 	    kname_eq(client, "SPEC_VOTER", 11) &&
 	    vote_target_wired_votable(votable)) {
 		int cur = (int)(u32)regs->regs[3];
