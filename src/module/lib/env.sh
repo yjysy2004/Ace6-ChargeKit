@@ -346,4 +346,5 @@ engine_env() {
     printf 'DTBO_WRITE_ALLOWED=%s\n' "$DTBO_WRITE_ALLOWED"
     printf 'PROPS_SPOOFED=%s\n' "$PROPS_SPOOFED"
     printf 'BL_SOURCE=%s\n' "$BL_SOURCE"
+    printf 'ENGINE_POLICY=%s\n' "$ENGINE_POLICY"
 }

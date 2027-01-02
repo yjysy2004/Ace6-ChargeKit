@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.4.9-ace6.54`（分区优先默认 + engine_policy 开关、引擎让位、内核优先自动还原 dtbo；obk v1.0.3 musl；整体重编三包；真机未验证）
+- 版本：`v1.4.10-ace6.55`（新增内核优先模式下 WebUI 允许还原 dtbo；分区优先默认 + engine_policy 开关；obk v1.0.3 musl；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.9-ace6.54（全功能）与 v1.4.9-lite-ace6.54（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.10-ace6.55（全功能）与 v1.4.10-lite-ace6.55（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。

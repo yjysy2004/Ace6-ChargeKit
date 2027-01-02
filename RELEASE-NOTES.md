@@ -1,3 +1,9 @@
+# v1.4.10-ace6.55（内核优先模式允许 WebUI 还原 dtbo）
+
+- ENGINE_POLICY 输出 + 12 键；policy=kernel 且 BL 解锁/非越狱时允许 WebUI 还原 dtbo；三包重编；真机未验收。
+
+---
+
 # v1.4.9-ace6.54（分区优先默认 + engine_policy 开关）
 
 - 默认分区优先：全功能走 dtbo，引擎让位；`engine_policy=kernel` 切内核优先（模块存在即让位，自动尝试还原 dtbo）。

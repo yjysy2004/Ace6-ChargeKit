@@ -601,7 +601,7 @@ function drawChart() {
 const ENGINE_KEYS = [
   'ENGINE', 'ENGINE_REASON', 'BL_STATE', 'VB_STATE', 'FLASH_LOCKED',
   'JAILBREAK', 'CVCHG_STATE', 'KERNEL_ENGINE', 'DTBO_WRITE_ALLOWED',
-  'PROPS_SPOOFED', 'BL_SOURCE',
+  'PROPS_SPOOFED', 'BL_SOURCE', 'ENGINE_POLICY',
 ];
 const ENGINE_REASON_ZH = {
   'bl-unlocked': 'BL 已解锁',
@@ -658,6 +658,16 @@ function parseEngineStatus(r) {
 function engineAllowsWrite() {
   const e = S.engine;
   return !!(e && e.ok && e.ENGINE === 'dtbo' && e.DTBO_WRITE_ALLOWED === '1');
+}
+
+/* 还原只“写回原厂 dtbo”，不改变控制权：内核优先 + BL 可写 + 非越狱时允许，
+   便于从分区优先切到内核优先后清掉本模块的静态规则（需重启才让内核看到原厂 DT）。 */
+function engineAllowsRevert() {
+  const e = S.engine;
+  if (!e || !e.ok) return false;
+  if (engineAllowsWrite()) return true;
+  return e.ENGINE === 'kernel' && e.ENGINE_POLICY === 'kernel' &&
+    e.BL_STATE === 'unlocked' && String(e.JAILBREAK) === '0';
 }
 
 function engineCvchgMissing() {
@@ -862,7 +872,7 @@ function syncUtGateNote() {
 function applyEngineGate() {
   const allow = engineAllowsWrite();
   const revert = $('#revert');
-  if (revert) revert.disabled = !allow;
+  if (revert) revert.disabled = !engineAllowsRevert();
   const cvSave = $('#cv-save');
   if (cvSave) cvSave.disabled = !allow;
   $$('#dtbo-list .sw').concat($$('#rt-list .sw')).forEach((sw) => {
@@ -1543,9 +1553,9 @@ async function loadAbout(force) {
 }
 
 async function doRevert() {
-  /* 还原同样写 dtbo：内核引擎/不可写/读取失败一律拒绝，不留旁路 */
+  /* 还原写回原厂 dtbo：dtbo 引擎可写；内核优先 + BL 可写 + 非越狱也允许（用于清掉静态规则） */
   await loadEngine(true);
-  if (!engineAllowsWrite()) {
+  if (!engineAllowsRevert()) {
     await refuseEngineAction('无法还原 dtbo', 'revert');
     return;
   }
@@ -1555,7 +1565,7 @@ async function doRevert() {
   if (!ok) return;
   /* 确认框停留期间 BL / cvchg 可能已变化，pre-revert 前再读一次 */
   await loadEngine(true);
-  if (!engineAllowsWrite()) {
+  if (!engineAllowsRevert()) {
     await refuseEngineAction('无法还原 dtbo', 'revert');
     return;
   }

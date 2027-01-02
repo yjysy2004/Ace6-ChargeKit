@@ -200,7 +200,8 @@ assert "refuseEngineAction('无法还原 dtbo', 'revert')" in app
 assert '不写 dtbo（包括还原）' in app and '如需还原，请按文档/快速启动方式处理' in app
 assert '不写 dtbo（包括「应用并重启」与「还原为原厂」）' in app
 assert 'sw.dataset.locked' in app and "$$('#dtbo-list .sw').concat($$('#rt-list .sw'))" in app
-assert 'revert.disabled = !allow' in app and 'cvSave.disabled = !allow' in app
+assert 'revert.disabled = !engineAllowsRevert()' in app and 'cvSave.disabled = !allow' in app
+assert 'function engineAllowsRevert' in app and "ENGINE_POLICY === 'kernel'" in app and 'ENGINE_POLICY' in app
 assert 'id="cv-save"' in html and 'id="rt-list"' in html and 'id="dtbo-list"' in html
 assert re.search(r'id="cv-save"[^>]*disabled', html) and re.search(r'id="revert"[^>]*disabled', html)
 print("rule/switch assertions: ok")

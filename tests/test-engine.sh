@@ -601,11 +601,11 @@ rc=$?
 [ "$rc" = 0 ] && ok || bad "engine-status exit rc=$rc"
 after=$(ls -A "$T" | wc -l | tr -d ' ')
 [ "$before" = "$after" ] && ok || bad "engine-status wrote files in temp dir"
-for key in ENGINE ENGINE_REASON BL_STATE VB_STATE FLASH_LOCKED JAILBREAK CVCHG_STATE KERNEL_ENGINE DTBO_WRITE_ALLOWED PROPS_SPOOFED BL_SOURCE; do
+for key in ENGINE ENGINE_REASON BL_STATE VB_STATE FLASH_LOCKED JAILBREAK CVCHG_STATE KERNEL_ENGINE DTBO_WRITE_ALLOWED PROPS_SPOOFED BL_SOURCE ENGINE_POLICY; do
     printf '%s\n' "$OUT" | grep -q "^$key=" && ok || bad "engine-status missing $key"
 done
 n=$(printf '%s\n' "$OUT" | grep -c '^[A-Z_]*=')
-[ "$n" = 11 ] && ok || bad "engine-status expected 11 keys, got $n"
+[ "$n" = 12 ] && ok || bad "engine-status expected 12 keys, got $n"
 SCENARIO="engine-status orange"
 expect_dtbo
 expect BL_SOURCE cmdline

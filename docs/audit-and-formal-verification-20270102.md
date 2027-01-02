@@ -35,6 +35,8 @@
 
 ## 4. 内核与分区共存（下一步统合方向）
 
+**已实现（2027-01-02，v1.4.10）**：`ENGINE_POLICY` 进入引擎状态（WebUI 12 键）；`policy=kernel` 且 BL unlocked/非越狱时 WebUI 允许“还原为原厂 dtbo”（切内核优先后清静态规则，重启生效）。
+
 **已实现（2027-01-02，v1.4.9）**：默认分区优先（`engine_policy=dtbo`）：ChargeKit 走 dtbo，引擎启动时自行让位；`engine_policy=kernel` 时内核优先（cvchg 模块存在即让位，启动时自动尝试还原 dtbo；`coexist` 预留）。`installed` 未运行回退已被策略开关取代；审计发现的 test-service 挂起、运行中切换残留与 DT 上限风险按此处理。
 
 - 当前：GPL 引擎（cvchg fork）负责内核侧动态控制；ChargeKit dtbo 负责静态分区参数；全功能 ChargeKit 在检测到引擎时让位，避免双写 voter。
