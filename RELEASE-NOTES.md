@@ -1,3 +1,9 @@
+# v1.4.11-ace6.56（coexist 可用）
+
+- engine_policy=coexist：引擎动态 + 最小 dtbo 规则（仅 PD/QC 27W）+ coexist-apply.sh；kernel 模式自动还原不误伤 coexist。三包重编；真机未验收。
+
+---
+
 # v1.4.10-ace6.55（内核优先模式允许 WebUI 还原 dtbo）
 
 - ENGINE_POLICY 输出 + 12 键；policy=kernel 且 BL 解锁/非越狱时允许 WebUI 还原 dtbo；三包重编；真机未验收。

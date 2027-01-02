@@ -676,6 +676,13 @@ expect_kernel cvchg-present
 # invalid value defaults to dtbo
 printf 'bogus\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file bogus -> dtbo"
 expect_dtbo
+# policy=coexist: 引擎在（installed）即让位，dtbo 静态项由 coexist-apply.sh 负责
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+ACE6_ENGINE_POLICY=coexist run_engine "policy=coexist + cvchg installed -> kernel"
+expect_kernel cvchg-present
 
 echo "engine gate host simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

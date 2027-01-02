@@ -666,7 +666,7 @@ function engineAllowsRevert() {
   const e = S.engine;
   if (!e || !e.ok) return false;
   if (engineAllowsWrite()) return true;
-  return e.ENGINE === 'kernel' && e.ENGINE_POLICY === 'kernel' &&
+  return e.ENGINE === 'kernel' && (e.ENGINE_POLICY === 'kernel' || e.ENGINE_POLICY === 'coexist') &&
     e.BL_STATE === 'unlocked' && String(e.JAILBREAK) === '0';
 }
 
@@ -755,9 +755,11 @@ function engineRefusalText(kind) {
       (revert ? '本次未执行还原。' : '');
   }
   if (e.ENGINE === 'kernel') {
+    const coex = e.ENGINE_POLICY === 'coexist' && !revert;
     return (engineCvchgMissing()
       ? '当前为内核引擎，且未检测到 cvchg。ChargeKit 不会写 dtbo，请先安装 cvchg（内核引擎）。'
-      : '当前为内核引擎，充电控制由 cvchg 接管；ChargeKit 不写 dtbo、不启动 unthrottle。') + tail;
+      : (coex ? '当前为 coexist：引擎负责动态协议，分区只有 PD/QC 27W 静态项；功能切换/写入请用 coexist-apply.sh。'
+              : '当前为内核引擎，充电控制由 cvchg 接管；ChargeKit 不写 dtbo、不启动 unthrottle。')) + tail;
   }
   return '当前不允许写入 dtbo（DTBO_WRITE_ALLOWED=' +
     (e.DTBO_WRITE_ALLOWED === undefined ? '未提供' : e.DTBO_WRITE_ALLOWED) + '）。' +

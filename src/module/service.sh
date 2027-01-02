@@ -55,7 +55,7 @@ if [ "$ENGINE" != "dtbo" ]; then
     fi
     # 内核优先且本模块此前写过 dtbo：引擎会读 DT 里的 UFCS/PPS 上限，静态规则可能变成它的 cap。
     # 自动把 dtbo 还原为原厂（当前 boot 仍用旧 DT，需重启才让内核看到原厂值）；失败则提示手动还原。
-    if [ "$ENGINE_REASON" = "cvchg-present" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ]; then
+    if [ "$ENGINE_REASON" = "cvchg-present" ] && [ "$ENGINE_POLICY" = "kernel" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ]; then
         if "$OBK" --profiles "$PROF" --root "$DATA" prof list 2>/dev/null | grep -q '已写入 dtbo'; then
             log "引擎门禁：内核优先且 dtbo 仍为本模块修改版，尝试还原为原厂（当前 boot 仍用旧 DT，重启后生效）"
             if sh "$MODDIR/bin/dtbo-guard.sh" pre-revert >/dev/null 2>&1 && "$OBK" --profiles "$PROF" --root "$DATA" prof revert >>"$LOG" 2>&1; then

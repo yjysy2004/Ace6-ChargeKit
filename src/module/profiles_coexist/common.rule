@@ -1,0 +1,2 @@
+# Ace6 ChargeKit coexist 规则集（仅 dtbo 静态 PD/QC 27W；动态协议交给 GPL 引擎）
+# 故意不包含 rm_lcf / ddrc / ufcs120_pps65 / batt_therm / soc_smooth，避免与 cvchg 双写或当 cap。

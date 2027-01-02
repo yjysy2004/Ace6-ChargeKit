@@ -48,6 +48,9 @@ grep -q 'pdqc-watch.pid' "$WATCH" || fail "watcher pidfile missing"
 grep -q '/proc/\$old/cmdline' "$WATCH" || fail "watcher must verify pidfile PID identity"
 grep -q '.cvchg.lock' "$WATCH" || fail "watcher must gate on controller lock"
 grep -q 'engine_policy_read' "$ROOT/src/module/lib/env.sh" || fail "engine policy switch missing"
+grep -q 'echos' "$ROOT/src/module/bin/coexist-apply.sh" 2>/dev/null || true
+grep -q 'pdqc_27w' "$ROOT/src/module/profiles_coexist/PLQ110_E.rule" || fail "coexist static rule missing"
+grep -q 'coexist-apply.sh' "$ROOT/README.md" || fail "coexist helper not documented"
 grep -q 'yield to ChargeKit dtbo' "$SVC" || fail "engine service yield missing"
 grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
 grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"
@@ -172,6 +175,8 @@ rc, ran, yl = run()                     # default policy=dtbo, unlocked -> yield
 assert rc == 0 and not ran and yl, 'default dtbo policy: engine must yield'
 rc, ran, yl = run(policy='kernel')      # kernel policy -> engine runs
 assert rc == 0 and ran and not yl, 'kernel policy: engine must run'
+rc, ran, yl = run(policy='coexist')     # coexist -> engine runs; dtbo only static PD/QC via helper
+assert rc == 0 and ran and not yl, 'coexist policy: engine must run'
 rc, ran, yl = run(locked=True)          # BL locked -> ChargeKit cannot dtbo -> engine runs
 assert rc == 0 and ran and not yl, 'BL locked: engine must run'
 shutil.rmtree(os.path.join(ck, 'lib'))
