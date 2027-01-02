@@ -6,6 +6,7 @@
 # cvchg v2.4.2 机型参考矩阵（59 SKU，含 PLQ110）
 
 > **不是运行时数据库。** 本表仅作调研 / QA 参考，不参与 ChargeKit 运行期查表；ChargeKit 仍是 PLQ110 专用、以本机 DT/sysfs 与规则为准。
+> 最新版本与 ChargeKit 的完整对比（2027-01-02，cvchg `v2.5.0`/`v2.6.0-beta.1` 对 `v1.4.4`）：[cvchg-vs-chargekit.md](cvchg-vs-chargekit.md)。
 >
 > 来源：[aapplle/op13-cvchg v2.4.2](https://github.com/aapplle/op13-cvchg/blob/v2.4.2/src/rust/device.rs#L298-L371)（`src/rust/device.rs:298-371`，commit `52838e6`，GPL-2.0-only）。上游 v2.4.3 起已移除静态 `BUILTIN_PROFILES`，现行 HEAD 为运行期 DT/sysfs 自标定，且不含 PLQ110；如再分发本表请保留来源与 GPL-2.0 许可说明。
 >

@@ -34,6 +34,7 @@
 - **[aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)（GPL-2.0-only，外部可选内核引擎 + 参考数据）**
   - **没有并入代码**：本仓库仅把它作为外部内核引擎做检测/让位（`lib/env.sh` 的 `cvchg_detect` 等为独立 shell 实现），未复制其 Rust/C/ko 或二进制。
   - 参考数据：`docs/device-matrix-cvchg-v2.4.2-reference.md` 收录其 `v2.4.2` 的 59-SKU 历史表（GPL-2.0-only，版权归 aapplle）；保留来源、许可全文（`docs/licenses/GPL-2.0.txt`）与“仅参考、非运行时”说明。
+  - **最新深度对比**：[docs/cvchg-vs-chargekit.md](docs/cvchg-vs-chargekit.md)（2027-01-02 版；对照 cvchg `v2.5.0` / `v2.6.0-beta.1` 与本仓库 `v1.4.4-ace6.49` / Lite；含架构、功能矩阵、Ace 6 参数、互斥切换、安全与验证状态）。
 - 另外感谢一加/OPPO 开源内核与设备树，以及 `OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750` 提供的协议/充电实现参考。
 
 **许可提醒：** `oplus-battery-kit` 与 `oplus-charge-unthrottle` 当前**没有 LICENSE 文件**（版权归原作者；本仓库未取得明示再分发许可，若原作者要求会配合下架/调整）；`op13-cvchg` 为 **GPL-2.0-only**，本项目未并入其代码，仅使用其外部引擎接口与上述参考数据（数据保留 GPL 许可）。详见 [NOTICE.md](NOTICE.md)。

@@ -26,6 +26,8 @@ https://github.com/aapplle/op13-cvchg
 - **参考数据**：`docs/device-matrix-cvchg-v2.4.2-reference.md` 收录了该仓库 `v2.4.2` 的 59-SKU `BUILTIN_PROFILES` 表（commit `52838e6`，`src/rust/device.rs`）。该数据按 **GPL-2.0-only** 使用，Copyright (C) 2025-2026 aapplle；许可全文见 `docs/licenses/GPL-2.0.txt`。本仓库只对其做了整理/排版，并在表头注明来源、未逐机验证、非运行时数据库；不改变其许可。
 - 上游 v2.4.3 已移除静态表；现行 HEAD 为 DT/sysfs 自标定。
 
+最新版本对照（2027-01-02）：[docs/cvchg-vs-chargekit.md](docs/cvchg-vs-chargekit.md)，对照 cvchg 最新正式 `v2.5.0` / 预发布 `v2.6.0-beta.1` 与本仓库 `v1.4.4`（全功能 + Lite）；仅作事实对比与场景建议，未并入 cvchg 代码。
+
 ## 4. 其他参考
 
 - OnePlusOSS 内核与设备树：`OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750`（`oneplus/sm8750_b_16.0.0_ace_6`），仅作协议/充电实现参考，未包含其内核源码。
