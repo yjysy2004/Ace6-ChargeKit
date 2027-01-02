@@ -1,3 +1,9 @@
+# v1.4.16-ace6.61（审计 P1/P2 收尾）
+
+- 引擎接管撤销运行时修改（fake_temp/lock_votes/proto/cv_daemon）；策略 engine 别名修复；文档/CI 收尾；三包重编；真机未验收。
+
+---
+
 # v1.4.15-ace6.60（分区优先全量静态 + 内核辅助；PD/QC 动态读取原厂）
 
 - BL 解锁+root 默认 coexist（全量静态规则优先，内核仅动态辅助）；临时越狱/BL 未解锁用纯引擎；无 cvchg 用纯 dtbo。

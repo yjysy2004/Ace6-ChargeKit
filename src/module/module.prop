@@ -1,6 +1,6 @@
 id=ace6_charge_kit
 name=Ace6 充电模块
-version=v1.4.15-ace6.60
-versionCode=64
+version=v1.4.16-ace6.61
+versionCode=65
 author=yjysy2004
 description=Ace6 充电模块：PD/QC 27W + UFCS 120W + PPS 10.95A；双引擎环境门禁（BL/越狱/cvchg 自动选择，越狱或 BL 锁定时不写 dtbo）；voter 所有权、温度异常保护、原子配置；基于 SkyBlue997/oplus-battery-kit 与 benbaobaoshigemi/oplus-charge-unthrottle；参考 aapplle/op13-cvchg（GPL-2.0-only，未并入）
