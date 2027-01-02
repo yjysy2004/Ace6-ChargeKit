@@ -1,0 +1,6 @@
+id=cvchg
+name=恒压充电引擎（Ace6 ChargeKit GPL 引擎 / cvchg fork）
+version=v2.6.0-beta.1-ace6.1
+versionCode=1581
+author=枫落1911（上游） / yjysy2004（Ace6 整合）
+description=欧加系多机型 Rust 统一多协议恒压充电控制：运行时读取设备树/机型自动标定，UFCS/SVOOC/PPS 连续恒压、闭环温控、旁路让渡、Mode A1、55W PPS 解锁、T_FG 保护、多 KMI 内核钩子与充电曲线；本模块为 aapplle/op13-cvchg v2.6.0-beta.1 的 GPL-2.0-only 整合 fork，模块 ID 仍为 cvchg。

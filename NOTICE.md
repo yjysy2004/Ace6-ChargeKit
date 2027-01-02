@@ -1,5 +1,7 @@
 # NOTICE / 改版来源与许可说明
 
+**本仓库自 2027-01-02 起整体按 GPL-2.0-only 发布**（根 `LICENSE`）。`engine/` 收编 `aapplle/op13-cvchg v2.6.0-beta.1`（GPL-2.0-only）；`battery-kit` / `charge-unthrottle` 上游仍无 LICENSE，保留原样与署名。
+
 **本仓库是改版（二次适配），不是原创项目。** 本项目基于/包含以下来源；版权归各原作者所有，未获得上游作者背书。
 
 ## 1. SkyBlue997/oplus-battery-kit v1.0.2
@@ -18,15 +20,15 @@ https://github.com/benbaobaoshigemi/oplus-charge-unthrottle
 - 该项目基于社区作者 **「石板上回荡的」的 fkhorae v1.0**。
 - 截至 2027-01-01 核对：该上游仓库 **没有 LICENSE 文件**；权利归原作者。
 
-## 3. aapplle/op13-cvchg（GPL-2.0-only，外部引擎 + 参考数据）
+## 3. aapplle/op13-cvchg（GPL-2.0-only，GPL 引擎 fork + 参考数据）
 
 https://github.com/aapplle/op13-cvchg
 
-- **未并入代码**：本仓库没有复制其 Rust/C/内核模块或二进制；它仅作为**外部可选内核引擎 cvchg** 被检测与让位（`bin/engine-status.sh`、`lib/env.sh` 等为独立 shell 实现）。
+- **GPL 引擎 fork（2027-01-02 起）**：`engine/` 收编该仓库 `v2.6.0-beta.1`（commit `4af2796`）的 GPL-2.0-only 源码与模块模板；`src/`、`abi/`、`产物/cvchg/` 等保留上游原样，仅改 `module.prop` 等整合层（[engine/ACE6-FORK.md](engine/ACE6-FORK.md)）。Copyright (C) 2025-2026 aapplle；许可全文见 `engine/LICENSE`、根 `LICENSE`、`docs/licenses/GPL-2.0.txt`。引擎模块以独立 ZIP 发布，模块 ID 仍为 `cvchg`；ChargeKit dtbo 模块本身不内嵌 cvchg。
 - **参考数据**：`docs/device-matrix-cvchg-v2.4.2-reference.md` 收录了该仓库 `v2.4.2` 的 59-SKU `BUILTIN_PROFILES` 表（commit `52838e6`，`src/rust/device.rs`）。该数据按 **GPL-2.0-only** 使用，Copyright (C) 2025-2026 aapplle；许可全文见 `docs/licenses/GPL-2.0.txt`。本仓库只对其做了整理/排版，并在表头注明来源、未逐机验证、非运行时数据库；不改变其许可。
 - 上游 v2.4.3 已移除静态表；现行 HEAD 为 DT/sysfs 自标定。
 
-最新版本对照（2027-01-02）：[docs/cvchg-vs-chargekit.md](docs/cvchg-vs-chargekit.md)，对照 cvchg 最新正式 `v2.5.0` / 预发布 `v2.6.0-beta.1` 与本仓库 `v1.4.4`（全功能 + Lite）；仅作事实对比与场景建议，未并入 cvchg 代码。
+最新版本对照（2027-01-02）：[docs/cvchg-vs-chargekit.md](docs/cvchg-vs-chargekit.md)，对照 cvchg 最新正式 `v2.5.0` / 预发布 `v2.6.0-beta.1` 与本仓库 `v1.4.4`（全功能 + Lite）；cvchg 同时已收编为 `engine/` GPL 引擎。
 
 ## 4. 其他参考
 
@@ -35,12 +37,13 @@ https://github.com/aapplle/op13-cvchg
 
 ## 许可状态
 
-- 本仓库自身没有整体 LICENSE；这**不代表**可以复制上面第 1、2 项代码/二进制。
-- 第 1、2 项上游没有 LICENSE；第 3 项为 **GPL-2.0-only**，仅其参考数据文件及 `docs/licenses/GPL-2.0.txt` 受该许可约束。
-- 如果上游作者对本改版或再分发有异议，请提出，本项目会配合调整或下架。
+- 本仓库自 2027-01-02 起整体按 **GPL-2.0-only** 发布（根 `LICENSE`）；`engine/` 收编的 cvchg 为 GPL-2.0-only 衍生，保留上游版权、许可和源码。
+- 第 1、2 项上游（`battery-kit`、`charge-unthrottle`）没有 LICENSE 文件，其代码/二进制仍按原样保留并署名；各自权利归原作者。如果上游作者对本改版或再分发有异议，本项目会配合调整或下架。
+- 本仓库的 GPL-2.0-only 许可覆盖我们自己的代码与 `engine/` 的 GPL 衍生；不表示可以为无许可证的第三方内容重新授权。
 
 This repository is an unofficial personal adaptation for OnePlus Ace 6 (PLQ110).
 It is not endorsed by or affiliated with OnePlus, OPPO, or the upstream authors.
 At the time of writing, oplus-battery-kit and oplus-charge-unthrottle had no LICENSE file.
-op13-cvchg is GPL-2.0-only; only its reference table is used here (see docs/licenses/GPL-2.0.txt),
-and no cvchg code or kernel module is included in this repository.
+This repository is released under GPL-2.0-only. A GPL-2.0-only fork of aapplle/op13-cvchg v2.6.0-beta.1 is included under engine/;
+the upstream battery-kit and charge-unthrottle code remain without a LICENSE file and are retained with attribution as-is.
+See NOTICE.md and engine/ACE6-FORK.md.

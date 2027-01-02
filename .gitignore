@@ -1,3 +1,9 @@
 dist/
 *.log
 .DS_Store
+# GPL engine build inputs/outputs (never commit binaries)
+engine/产物/cvchg/bin/cvchg
+engine/产物/cvchg/bin/cvchg.ko
+engine/产物/cvchg/bin/ko/
+engine/build/
+engine/target/
