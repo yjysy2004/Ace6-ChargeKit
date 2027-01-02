@@ -585,7 +585,9 @@ def service_harness(snap: Path, shell: str, model_name: str, vendor: str, device
         env = os.environ.copy()
         env.update({"PATH": str(fakebin) + ":" + env.get("PATH", ""),
                     "FAKE_BIN": str(fakebin), "FAKE_PROPS": str(props),
-                    "REC": str(rec), "MODDIR": str(mod)})
+                    "REC": str(rec), "MODDIR": str(mod),
+                    # isolate from a real ChargeKit embedded engine on the host
+                    "ACE6_CHARGEKIT_DIR": str(tmp / "no-chargekit-embedded")})
         r = subprocess.run([shell, str(mod / "service.sh")], env=env,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                            timeout=timeout)

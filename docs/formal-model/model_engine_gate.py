@@ -161,6 +161,8 @@ def setup_env(tmp: Path, bl: str, jb: bool, cv_fix_name: str) -> dict:
         "ACE6_GETPROP": str(fakebin / "getprop"),
         "ACE6_CVCHG_MODULE_DIR": str(cvmod),
         "ACE6_CVCHG_SYSFS": str(sysfs),
+        # isolate from any embedded engine installed in the host's ChargeKit module
+        "ACE6_EMBEDDED_ENGINE_DIR": str(tmp / "no-embedded-engine"),
     })
     for k in ("KSU_LATE_LOAD", "KSU_RUNTIME_MODE"):
         env.pop(k, None)

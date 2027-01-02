@@ -1,6 +1,6 @@
 ChargeKit formal verification
-target commit: HEAD (resolved: d3ff487); repo HEAD now: d3ff487
-snapshot: /tmp/ck2-snapshot-30go612l
+target commit: HEAD (resolved: b8a597a); repo HEAD now: b8a597a
+snapshot: /tmp/ck2-snapshot-7k1x7ysw
 ==============================================================================
 
 ### PD/QC kernel hook (cvchg.c) ###
@@ -74,7 +74,7 @@ PASS E-S9: ff0c00a build-engine.sh: upstream binary fallback removed; requires f
 PASS E-S10: ff0c00a engine customize.sh preserves pdqc_27w marker on upgrade
 
 ==============================================================================
-TOTAL: 61 checks, 39.5s
+TOTAL: 61 checks, 40.2s
 Counterexamples / gaps verified by this run:
 
 UNPROVEN / ASSUMPTION items are listed in /root/formal-invariants-pdqc.md (sections 5-7).
