@@ -6,13 +6,29 @@
 # Other safety voters are untouched; BOOST/BUCK 500mA transients are skipped in cvchg.c.
 MODDIR=${MODDIR:-/data/adb/modules/cvchg}
 PARAM=${PDQC_PARAM:-/sys/module/cvchg/parameters/pdqc_cap_ma}
-TARGET=${1:-3000}
+TARGET_RAW=${1:-auto}
 SLEEP=${PDQC_SLEEP:-0.25}
 PIDFILE="$MODDIR/pdqc-watch.pid"
 CTLLOCK="$MODDIR/logs/.cvchg.lock"
+VOTABLE_STATUS=${PDQC_VOTABLE_STATUS:-/proc/oplus-votable/WIRED_ICL/status}
 
-case "$TARGET" in ''|*[!0-9]*) TARGET=3000 ;; esac
-[ "$TARGET" -ge 800 ] && [ "$TARGET" -le 5000 ] || TARGET=3000
+# 动态读取原厂 SPEC_VOTER：Ace 6 原厂 2000 → 目标 3000（27W）；其他机型原厂若已 ≥3000
+# 则保持原厂值（只升不降），上限 5000。读不到时回退 3000。
+if [ "$TARGET_RAW" = "auto" ]; then
+    _orig=$(sed -n 's/.*SPEC_VOTER:.*v=\([0-9][0-9]*\).*/\1/p' "$VOTABLE_STATUS" 2>/dev/null | head -n 1)
+    case "$_orig" in
+        ''|*[!0-9]*) TARGET=3000 ;;
+        *)
+            TARGET=$_orig
+            [ "$TARGET" -lt 3000 ] && TARGET=3000
+            [ "$TARGET" -gt 5000 ] && TARGET=5000
+            ;;
+    esac
+else
+    TARGET=$TARGET_RAW
+    case "$TARGET" in ''|*[!0-9]*) TARGET=3000 ;; esac
+    [ "$TARGET" -ge 800 ] && [ "$TARGET" -le 5000 ] || TARGET=3000
+fi
 
 cleanup() {
     echo 0 > "$PARAM" 2>/dev/null

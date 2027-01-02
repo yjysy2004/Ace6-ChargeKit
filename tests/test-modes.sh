@@ -37,7 +37,7 @@ expect_rc(){ label=$1 want=$2 got=$3; [ "$want" = "$got" ] && ok || bad "$label 
 printf 'coexist\n' > "$PT/engine_policy"; : > "$T/obk.log"; echo 2000 > "$T/dt.state"
 sh "$PT/bin/coexist-apply.sh" apply >"$T/apply.out" 2>&1; rc=$?
 expect_rc "coexist apply" 0 "$rc"
-grep -q -- "--profiles $PT/profiles_coexist --root /data/obk --device PLQ110_E prof apply" "$T/obk.log" && ok || bad "coexist apply args wrong: $(cat "$T/obk.log")"
+grep -q -- "--profiles $PT/profiles --root /data/obk --device PLQ110 prof apply" "$T/obk.log" && ok || bad "coexist apply args wrong: $(cat "$T/obk.log")"
 [ "$(cat "$T/dt.state")" = 3000 ] && ok || bad "coexist apply state not 3000 (mock)"
 grep -q 'recommend=coexist' "$T/apply.out" && ok || bad "coexist apply did not log protocol recommendation"
 # 2. revert -> main profile, state 2000

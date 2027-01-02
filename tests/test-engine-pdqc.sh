@@ -31,7 +31,8 @@ if 'pr_info' not in blk: raise SystemExit('FAIL: expected debug log only')
 PY
 grep -q 'charge_type=6|7|11|12' "$WATCH" || true
 grep -q '6|7|11|12' "$WATCH" || fail "watcher charge_type whitelist missing"
-grep -q '" PLQ110 "' "$SVC" || fail "Ace 6 default gate missing"
+grep -q 'pdqc-watch.sh" auto' "$SVC" || fail "watcher must use dynamic auto target"
+grep -q 'VOTABLE_STATUS' "$WATCH" || fail "watcher must read original SPEC_VOTER"
 grep -q 'pdqc_27w' "$SVC" || fail "pdqc override marker missing"
 grep -qx 'id=cvchg' "$MOD" || fail "engine id must stay cvchg for ChargeKit gate"
 ! grep -q '^updateJson=' "$MOD" || fail "upstream updateJson must be removed"
@@ -49,15 +50,16 @@ grep -q '/proc/\$old/cmdline' "$WATCH" || fail "watcher must verify pidfile PID 
 grep -q '.cvchg.lock' "$WATCH" || fail "watcher must gate on controller lock"
 grep -q 'engine_policy_read' "$ROOT/src/module/lib/env.sh" || fail "engine policy switch missing"
 grep -q 'echos' "$ROOT/src/module/bin/coexist-apply.sh" 2>/dev/null || true
-grep -q 'pdqc_27w' "$ROOT/src/module/profiles_coexist/PLQ110_E.rule" || fail "coexist static rule missing"
 grep -q 'coexist-apply.sh' "$ROOT/README.md" || fail "coexist helper not documented"
 grep -q 'yield to ChargeKit dtbo' "$SVC" || fail "engine service yield missing"
 grep -q '_ck_pol="coexist"' "$SVC" || fail "engine default policy must be coexist"
 grep -q 'protocol-detect.sh' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist helper must use protocol detector"
 grep -q 'protocol-detect.sh' "$ROOT/src/module/service.sh" || fail "service must use protocol detector"
-grep -q 'profiles_coexist' "$ROOT/src/module/service.sh" || fail "coexist auto-apply missing"
-grep -q 'pdqc_cap_ma' "$ROOT/src/module/service.sh" || fail "coexist must prefer kernel PD/QC hook"
-grep -q '_ck_hook' "$ROOT/src/module/service.sh" || fail "coexist hook detection missing"
+grep -q 'ENGINE_POLICY" = "coexist"' "$ROOT/src/module/service.sh" || fail "coexist auto-apply missing"
+grep -q -e '--profiles "$PROF" --root "$DATA" --device PLQ110 prof apply' "$ROOT/src/module/service.sh" || fail "coexist must apply full profile"
+grep -q 'ufcs120_pps65' "$ROOT/src/module/profiles/PLQ110.rule" || fail "full static rule must include UFCS/PPS"
+grep -q 'soc_smooth' "$ROOT/src/module/profiles/PLQ110.rule" || fail "full static rule must include soc_smooth"
+grep -q 'profiles "$PROF"' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist helper must apply full profile"
 grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
 grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"
 grep -q 'cvchg-present' "$ROOT/src/lite/customize.sh" || fail "Lite installer must reject cvchg"
@@ -144,6 +146,55 @@ finally:
         p.kill()
 print('watcher behaviour: wait-for-param / battery_log / debounce / TERM-cleanup OK')
 WATCHTEST
+
+echo "== behavioural: watcher auto target reads original SPEC_VOTER (other devices) =="
+python3 - "$WATCH" <<'AUTOTEST'
+import os, subprocess, sys, tempfile, time
+watch = sys.argv[1]
+tmp = tempfile.mkdtemp(prefix='pdqc-auto-')
+mod = os.path.join(tmp, 'mod'); os.makedirs(os.path.join(mod, 'logs/.cvchg.lock'))
+batt = os.path.join(tmp, 'batt'); os.makedirs(batt)
+param = os.path.join(tmp, 'param'); open(param, 'w').write('0\n')
+status = os.path.join(tmp, 'status')
+head = os.path.join(batt, 'battery_log_head'); content = os.path.join(batt, 'battery_log_content')
+open(head, 'w').write(',batt_temp,ui_soc,charge_type\n')
+def setct(ct):
+    open(content, 'w').write(',36,50,%s\n' % ct)
+def setorig(v):
+    open(status, 'w').write('WIRED_ICL: SPEC_VOTER:\t\ten=1 v=%s\nWIRED_ICL: effective=SPEC_VOTER type=Min v=%s\n' % (v, v))
+def readp():
+    return open(param).read().strip()
+def run_auto():
+    env = dict(os.environ, MODDIR=mod, PDQC_PARAM=param, PDQC_BATT_DIR=batt, PDQC_SLEEP='0.05',
+               PDQC_VOTABLE_STATUS=status)
+    return subprocess.Popen(['sh', watch, 'auto'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+setct('6')
+cases = [('2000', '3000'), ('2500', '3000'), ('3000', '3000'), ('3200', '3200'), ('4500', '4500'), ('6000', '5000')]
+for orig, want in cases:
+    setorig(orig)
+    p = run_auto()
+    try:
+        ok = False
+        for _ in range(120):
+            time.sleep(0.05)
+            if readp() == want: ok = True; break
+        assert ok, 'original %s -> expected %s, got %s' % (orig, want, readp())
+    finally:
+        p.terminate(); p.wait(timeout=3)
+# missing status -> fallback 3000
+try: os.unlink(status)
+except FileNotFoundError: pass
+p = run_auto()
+try:
+    ok = False
+    for _ in range(120):
+        time.sleep(0.05)
+        if readp() == '3000': ok = True; break
+    assert ok, 'missing status -> expected 3000, got %s' % readp()
+finally:
+    p.terminate(); p.wait(timeout=3)
+print('watcher auto target: original<3000 ->3000; 3000..5000 preserved; >5000 clamped; missing ->3000 OK')
+AUTOTEST
 
 echo "== behavioural: engine yields to ChargeKit dtbo policy / runs otherwise =="
 python3 - "$SVC" "$ROOT/src/module/lib/env.sh" <<'PYTEST'

@@ -35,7 +35,7 @@
 
 ## 4. 内核与分区共存（下一步统合方向）
 
-**已实现（2027-01-02，v1.4.11）**：`coexist` 可用——引擎动态控制 + dtbo 仅 PD/QC 27W 最小静态规则（`profiles_coexist/PLQ110_E.rule`）；助手 `bin/coexist-apply.sh apply|revert|status`；WebUI 在 coexist/kernel 且可写时允许还原 dtbo；`kernel` 模式自动还原不误伤 coexist。
+**已实现（2027-01-02，v1.4.11）**：`coexist` 可用——引擎动态控制 + dtbo 仅 PD/QC 27W 最小静态规则（`profiles/PLQ110.rule`）；助手 `bin/coexist-apply.sh apply|revert|status`；WebUI 在 coexist/kernel 且可写时允许还原 dtbo；`kernel` 模式自动还原不误伤 coexist。
 
 **已实现（2027-01-02，v1.4.10）**：`ENGINE_POLICY` 进入引擎状态（WebUI 12 键）；`policy=kernel` 且 BL unlocked/非越狱时 WebUI 允许“还原为原厂 dtbo”（切内核优先后清静态规则，重启生效）。
 

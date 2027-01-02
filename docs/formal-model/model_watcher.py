@@ -133,39 +133,41 @@ def pure_checks() -> None:
     check("W2b", "charge_type whitelist exactly {6,7,11,12} after whitespace trim; other/empty/"
                  "malformed values disable immediately", True)
 
-    vends = ["", "PLQ110", "PLQ110X", "XPLQ110", "ktm", "notktm", "ossi", "SM8650",
-             "foo PLQ110 bar", "PLQ110\nX", "OP6113L1"]
-    devs = ["", "PLQ110", "OP6113L1", "OP6113L1CN", "ktm", "ossi", "ktmX", "device"]
-    mods = ["", "PLQ110", "ktm", "ossi", "OP6113L1", "OP6113L1CN", "notktm", "SM8650",
-            "foo PLQ110 bar", "PLQ110\nX"]
+    # 2027-01-02: PD/QC watcher is enabled for all devices by default; target is read
+    # dynamically from the original SPEC_VOTER (no Ace6-only token gate anymore).
     markers = [None, "", "0", "1", "off", "on", "OFF", "ON", "false", "true",
                "FALSE", "TRUE", "2", "yes", " true ", "0\n", "False", "enable"]
     n = 0
-    for v in vends:
-        for d in devs:
-            for m in mods:
-                base = model_enabled(v, d, m, "PLQ110")
-                assert model_enabled("PLQ110X", "", "", None) is False
-                assert model_enabled("", "", "notktm", None) is False
-                assert model_enabled("foo PLQ110 bar", "", "", None) is True
-                if base:
-                    assert any((" " + t + " ") in (" " + v + " " + d + " " + m + " ")
-                               for t in ACE6_TOKENS)
-                assert model_enabled(v, d, m, "PLQ110") == base  # dead fallback
-                for mk in markers:
-                    eff = marker_effect(base, mk)
-                    n += 1
-                    if mk is not None and re.sub(r"\s", "", mk) in MARKER_OFF:
-                        assert eff == 0
-                    elif mk is not None and re.sub(r"\s", "", mk) in MARKER_ON:
-                        assert eff == 1
-                    else:
-                        assert eff == base
-                    assert eff in (0, 1)
-    check("W3", "Ace6 enable = exact whitespace-token match among the 3 getprop values; "
-                "device-tree fallback never changes the result (dead branch)", True)
-    check("W4", f"marker override only for whitelisted tokens; invalid/empty keeps model default "
+    for mk in markers:
+        eff = marker_effect(1, mk)
+        n += 1
+        if mk is not None and re.sub(r"\s", "", mk) in MARKER_OFF:
+            assert eff == 0
+        elif mk is not None and re.sub(r"\s", "", mk) in MARKER_ON:
+            assert eff == 1
+        else:
+            assert eff == 1
+        assert eff in (0, 1)
+    check("W3", "PD/QC watcher defaults ON for all devices (no Ace6 token whitelist); "
+                "marker 0/off/false disables, 1/on/true enables", True)
+    check("W4", f"marker override only for whitelisted tokens; invalid/empty keeps default ON "
                 f"({n} combinations)", True)
+
+    # dynamic target model: original SPEC_VOTER -> target
+    def dyn_target(orig):
+        if orig is None:
+            return 3000
+        if orig < 3000:
+            return 3000
+        if orig > 5000:
+            return 5000
+        return orig
+    for orig, want in ((None, 3000), (0, 3000), (799, 3000), (2000, 3000), (2999, 3000),
+                       (3000, 3000), (3200, 3200), (4500, 4500), (5000, 5000), (5001, 5000),
+                       (9999, 5000)):
+        assert dyn_target(orig) == want, (orig, want, dyn_target(orig))
+    check("W-DYN", "auto target: original <3000 -> 3000; 3000..5000 preserved (no lowering); "
+                   ">5000 -> 5000; missing -> 3000", True)
 
 
 # ------------------------------ shell harness ------------------------------
@@ -234,7 +236,7 @@ class WatchRun:
         self.slow_wait = False
         self.target = target
         self.proc = None
-        self.script = self.tmp / "watch.sh"
+        self.script = self.tmp / "pdqc-watch.sh"
 
     def make_script(self):
         s = (self.snap / "engine/产物/cvchg/bin/pdqc-watch.sh").read_text(encoding="utf-8")
@@ -518,19 +520,17 @@ def harness_watcher(snap: Path) -> None:
         finally:
             r.close()
 
-        # PID reuse: pidfile points to an unrelated live process (this Python process)
+        # PID reuse (fixed): pidfile points to an unrelated live process (this Python process);
+        # watcher verifies /proc/<pid>/cmdline contains pdqc-watch.sh and ignores it.
         r = WatchRun(snap, sh)
         try:
             set_ct(r.batt, "6")
             r.pidfile.write_text(str(os.getpid()) + "\n", encoding="utf-8")
             r.start(sleep="0.02")
-            rc = r.proc.wait(timeout=2)
-            time.sleep(0.2)
-            if rc != 0 or readp(r.param) != "0":
-                raise AssertionError(f"{name}: stale live pid unexpectedly did not block: rc={rc} "
-                                     f"param={readp(r.param)!r}")
-            if not r.pidfile.exists():
-                raise AssertionError(f"{name}: pidfile unexpectedly removed")
+            if not wait_for(lambda: readp(r.param) == "3000", 2.0):
+                raise AssertionError(f"{name}: stale unrelated pid blocked watcher: {readp(r.param)!r}")
+            if r.proc.poll() is not None:
+                raise AssertionError(f"{name}: watcher exited on unrelated live pid")
         finally:
             r.close()
         # stale dead pid: overwritten and watcher runs
@@ -543,9 +543,8 @@ def harness_watcher(snap: Path) -> None:
                 raise AssertionError(f"{name}: dead-pid pidfile blocked watcher: {readp(r.param)!r}")
         finally:
             r.close()
-    check("W-PID", "single instance works; stale dead PID overwritten; COUNTEREXAMPLE: PIDFILE pointing "
-                  "at an unrelated live PID makes the new watcher exit 0 without watching (PID reuse / "
-                  "stale pidfile risk)", True)
+    check("W-PID", "single instance works; stale dead PID overwritten; unrelated live PID in stale "
+                  "pidfile is ignored (cmdline identity verified) and watcher runs", True)
 
 
 def service_harness(snap: Path, shell: str, model_name: str, vendor: str, device: str,
@@ -610,30 +609,29 @@ def harness_service(snap: Path) -> None:
     # static contracts
     svc = (snap / "engine/产物/cvchg/service.sh").read_text(encoding="utf-8")
     watch = (snap / "engine/产物/cvchg/bin/pdqc-watch.sh").read_text(encoding="utf-8")
-    check("W-SRC1", "ff0c00a watcher: PARAM/SLEEP/PIDFILE/CTLLOCK, waits for PARAM+lock (120x), "
-                    "battery_log charge_type parse, 2-sample debounce, cleanup+trap exit, default 3000",
+    check("W-SRC1", "watcher: PARAM/SLEEP/PIDFILE/CTLLOCK, waits for PARAM+lock (120x), "
+                    "battery_log charge_type parse, 2-sample debounce, cleanup+trap exit, auto target "
+                    "reads original SPEC_VOTER",
           watch.count("$PARAM") >= 4 and 'PARAM=${PDQC_PARAM:-' in watch and
           'SLEEP=${PDQC_SLEEP:-0.25}' in watch and
           'PIDFILE="$MODDIR/pdqc-watch.pid"' in watch and
           'CTLLOCK="$MODDIR/logs/.cvchg.lock"' in watch and
           'while [ -d "$MODDIR" ] && [ -e "$PARAM" ] && [ -d "$CTLLOCK" ]; do' in watch and
           "trap 'cleanup; exit 0' INT TERM HUP" in watch and
-          'TARGET=${1:-3000}' in watch and
+          'TARGET_RAW=${1:-auto}' in watch and 'VOTABLE_STATUS' in watch and
           'battery_log_head' in watch and 'battery_log_content' in watch and
           'ok=$((ok + 1))' in watch and '[ "$ok" -ge 2 ]' in watch and
           'case "$ct" in' in watch and '6|7|11|12)' in watch and
           '[ "$waited" -lt 120 ]' in watch)
-    check("W-SRC2", "service starts executable watcher with 3000 in background before exec cvchg",
+    check("W-SRC2", "service starts executable watcher with auto in background before exec cvchg",
           '[ -x "$MODDIR/bin/pdqc-watch.sh" ]' in svc and
-          '"$MODDIR/bin/pdqc-watch.sh" 3000 >/dev/null 2>&1 &' in svc and
-          svc.find("pdqc-watch.sh\" 3000") < svc.find('exec "$MODDIR/bin/cvchg" service'))
+          '"$MODDIR/bin/pdqc-watch.sh" auto >/dev/null 2>&1 &' in svc and
+          svc.find("pdqc-watch.sh\" auto") < svc.find('exec "$MODDIR/bin/cvchg" service'))
     check("W-SRC3", "engine module ID is cvchg and no updateJson",
           (snap / "engine/产物/cvchg/module.prop").read_text().find("id=cvchg") >= 0 and
           "\nupdateJson=" not in (snap / "engine/产物/cvchg/module.prop").read_text())
-    check("W-SRC4", "service model token match is exact (ff0c00a) and marker tokens are the "
-                    "documented whitelist",
-          'case " $_model " in' in svc and
-          '*" PLQ110 "*|*" OP6113L1 "*|*" OP6113L1CN "*|*" ktm "*|*" ossi "*)' in svc and
+    check("W-SRC4", "service defaults _pdqc=1 for all models and honours marker tokens",
+          '_pdqc=1' in svc and
           "0|off|OFF|false|FALSE) _pdqc=0" in svc and
           "1|on|ON|true|TRUE)    _pdqc=1" in svc)
 
@@ -658,12 +656,12 @@ def harness_service(snap: Path) -> None:
     # Full cross product under dash (or /bin/sh): 12 x 18 = 216 runs.
     shell = shutil.which("dash") or "/bin/sh"
     for cname, v, d, m, dtm in classes:
-        base = model_enabled(v, d, m, dtm)
+        base = 1
         for mk in markers:
             eff = marker_effect(base, mk)
             lines, rc, err = service_harness(snap, shell, cname, v, d, m, dtm, mk, True)
             calls = [x for x in lines if x.startswith("watch:")]
-            want = ["watch:3000"] if eff == 1 else []
+            want = ["watch:auto"] if eff == 1 else []
             n += 1
             if calls != want:
                 mismatches += 1
@@ -672,8 +670,8 @@ def harness_service(snap: Path) -> None:
                     f"rc={rc} lines={lines} err={err[:200]}")
             if "cvchg:service" not in lines:
                 raise AssertionError(f"service did not exec cvchg service: {lines}")
-    check("W5", f"service harness: 12 model classes x 18 markers = {n} runs match token+marker "
-                f"model; watcher called only when effective == 1, always with 3000, then "
+    check("W5", f"service harness: 12 model classes x 18 markers = {n} runs match default-on + "
+                f"marker model; watcher called only when effective == 1, always with auto, then "
                 f"exec cvchg service", mismatches == 0)
 
     # Executable bit: never starts watcher if not executable; cvchg still execs.
@@ -685,22 +683,21 @@ def harness_service(snap: Path) -> None:
     check("W5b", "watcher is never started when bin/pdqc-watch.sh is not executable; "
                  "cvchg service still execs", True)
 
-    # Fallback counterexample: empty props + DT model PLQ110 does NOT enable.
+    # DT model fallback fixed (5859567) and default-on: empty props + DT PLQ110 still starts watcher.
     lines, _, _ = service_harness(snap, shell, "fallback", "", "", "", "PLQ110", None, True)
     watch_calls = [x for x in lines if x.startswith("watch:")]
-    check("W-FALLBACK", "counterexample: all getprop empty + /proc/device-tree/model=PLQ110 "
-                        "does not start watcher because `_model` is two spaces (dead fallback)",
-          watch_calls == [])
+    check("W-FALLBACK", "empty props + /proc/device-tree/model=PLQ110: DT model read fixed; watcher "
+                        "starts with auto (default-on for all models)", watch_calls == ["watch:auto"])
 
     # mksh key subset.
     if Path(MKSH).exists():
         for cname, v, d, m, dtm in classes[:6]:
             for mk in (None, "0", "1", " invalid "):
-                base = model_enabled(v, d, m, dtm)
+                base = 1
                 eff = marker_effect(base, mk)
                 lines, rc, _ = service_harness(snap, MKSH, cname, v, d, m, dtm, mk, True)
                 calls = [x for x in lines if x.startswith("watch:")]
-                want = ["watch:3000"] if eff == 1 else []
+                want = ["watch:auto"] if eff == 1 else []
                 if calls != want or "cvchg:service" not in lines:
                     raise AssertionError(f"mksh service mismatch {cname}/{mk!r}: {lines}")
         check("W5c", "Android mksh subset (6 model classes x 4 markers) matches the model", True)

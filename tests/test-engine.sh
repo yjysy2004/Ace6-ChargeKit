@@ -710,6 +710,7 @@ PT="$T/policy-mod"; mkdir -p "$PT/lib" "$PT/bin" "$T/proto-vot"
 cp "$MOD/lib/env.sh" "$PT/lib/env.sh"
 cp "$MOD/bin/protocol-detect.sh" "$MOD/bin/engine-policy.sh" "$PT/bin/"
 : > "$T/proto-vot/WIRED_ICL"
+rm -rf "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS"
 ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" CVCHG_STATE=missing MODDIR="$PT" sh "$PT/bin/engine-policy.sh" status 2>/dev/null | grep -q 'recommend=dtbo' && ok || bad "policy helper: no cvchg -> recommend dtbo"
 rm -rf "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS"; mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"; : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
 : > "$T/proto-vot/UFCS_CURR"
@@ -722,6 +723,15 @@ ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" MODDIR="$PT" sh "$PT/bin/engine-poli
 rm -rf "$ACE6_CVCHG_MODULE_DIR/bin"
 ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" ACE6_CVCHG_MODULE_DIR="$ACE6_CVCHG_MODULE_DIR" ACE6_CVCHG_SYSFS="$ACE6_CVCHG_SYSFS" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" auto >/dev/null 2>&1
 [ "$(cat "$PT/engine_policy" 2>/dev/null)" = "dtbo" ] && ok || bad "policy helper auto without cvchg should write dtbo"
+# jailbreak / BL locked -> pure engine even with cvchg
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"; : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+cmdline 'androidboot.verifiedbootstate=green'
+ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" ACE6_CMDLINE_FILE="$T/cmdline" ACE6_CVCHG_MODULE_DIR="$ACE6_CVCHG_MODULE_DIR" ACE6_CVCHG_SYSFS="$ACE6_CVCHG_SYSFS" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" auto >/dev/null 2>&1
+[ "$(cat "$PT/engine_policy" 2>/dev/null)" = "engine" ] && ok || bad "policy helper auto BL locked -> engine"
+cmdline 'androidboot.verifiedbootstate=orange androidboot.flash.locked=0'
+KSU_LATE_LOAD=1 ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" ACE6_CMDLINE_FILE="$T/cmdline" ACE6_CVCHG_MODULE_DIR="$ACE6_CVCHG_MODULE_DIR" ACE6_CVCHG_SYSFS="$ACE6_CVCHG_SYSFS" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" auto >/dev/null 2>&1
+[ "$(cat "$PT/engine_policy" 2>/dev/null)" = "engine" ] && ok || bad "policy helper auto jailbreak -> engine"
+unset KSU_LATE_LOAD
 
 echo "engine gate host simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

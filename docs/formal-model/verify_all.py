@@ -7,6 +7,7 @@ Usage:
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -23,13 +24,13 @@ def main() -> int:
     t0 = time.time()
     snap = snapshot_root()
     commit = subprocess.run(
-        ["git", "-C", "/root/ck2", "rev-parse", "--short", "ff0c00a"],
+        ["git", "-C", "/root/ck2", "rev-parse", "--short", os.environ.get("CK2_COMMIT", "HEAD")],
         capture_output=True, text=True).stdout.strip()
     head = subprocess.run(
         ["git", "-C", "/root/ck2", "rev-parse", "--short", "HEAD"],
         capture_output=True, text=True).stdout.strip()
     print(f"ChargeKit formal verification")
-    print(f"target commit: ff0c00a (resolved: {commit}); repo HEAD now: {head}")
+    print(f"target commit: HEAD (resolved: {commit}); repo HEAD now: {head}")
     print(f"snapshot: {snap}")
     print("=" * 78)
 

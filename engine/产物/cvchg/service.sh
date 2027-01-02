@@ -38,7 +38,9 @@ fi
 # 默认只对 Ace 6（PLQ110/OP6113L1/ktm/ossi）开启；写入 $MODDIR/pdqc_27w 0 可关闭，1 可强制开启。
 # 其他机型默认关闭，避免未验证机型被抬高 PD/QC 输入限流。
 if [ -x "$MODDIR/bin/pdqc-watch.sh" ]; then
-    _pdqc=0
+    # 2027-01-02：所有机型默认开启 PD/QC 提升，但目标值由看守动态读取原厂 SPEC_VOTER：
+    # 原厂 <3000 才升到 3000；原厂 ≥3000 保持原厂（只升不降，上限 5000）。Ace 6 原厂 2000→3000。
+    _pdqc=1
     _model=""
     for _p in ro.product.vendor.name ro.product.device ro.product.model; do
         _v="$(getprop "$_p" 2>/dev/null)"
@@ -47,9 +49,6 @@ if [ -x "$MODDIR/bin/pdqc-watch.sh" ]; then
     if [ -z "$_model" ]; then
         _model="$(cat /proc/device-tree/model 2>/dev/null | tr -d '\000')"
     fi
-    case " $_model " in
-        *" PLQ110 "*|*" OP6113L1 "*|*" OP6113L1CN "*|*" ktm "*|*" ossi "*) _pdqc=1 ;;
-    esac
     if [ -f "$MODDIR/pdqc_27w" ]; then
         case "$(cat "$MODDIR/pdqc_27w" 2>/dev/null | tr -d '[:space:]')" in
             0|off|OFF|false|FALSE) _pdqc=0 ;;
@@ -57,7 +56,7 @@ if [ -x "$MODDIR/bin/pdqc-watch.sh" ]; then
         esac
     fi
     if [ "$_pdqc" = "1" ]; then
-        "$MODDIR/bin/pdqc-watch.sh" 3000 >/dev/null 2>&1 &
+        "$MODDIR/bin/pdqc-watch.sh" auto >/dev/null 2>&1 &
     fi
 fi
 

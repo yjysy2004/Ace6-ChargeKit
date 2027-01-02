@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 REPO = os.environ.get("CK2_DIR", "/root/ck2")
-COMMIT = os.environ.get("CK2_COMMIT", "ff0c00a")
+COMMIT = os.environ.get("CK2_COMMIT", "HEAD")
 _CACHE: Path | None = None
 
 
