@@ -24,7 +24,7 @@ https://github.com/benbaobaoshigemi/oplus-charge-unthrottle
 
 https://github.com/aapplle/op13-cvchg
 
-- **GPL 引擎 fork（2027-01-02 起）**：`engine/` 收编该仓库 `v2.6.0-beta.1`（commit `4af2796`）的 GPL-2.0-only 源码与模块模板；`src/`、`abi/`、`产物/cvchg/` 等保留上游原样，仅改 `module.prop` 等整合层（[engine/ACE6-FORK.md](engine/ACE6-FORK.md)）。Copyright (C) 2025-2026 aapplle；许可全文见 `engine/LICENSE`、根 `LICENSE`、`docs/licenses/GPL-2.0.txt`。引擎模块以独立 ZIP 发布，模块 ID 仍为 `cvchg`；ChargeKit dtbo 模块本身不内嵌 cvchg。
+- **GPL 引擎 fork（2027-01-02 起）**：`engine/` 收编该仓库 `v2.6.0-beta.1`（commit `4af2796`）的 GPL-2.0-only 源码与模块模板；上游版权/SPDX 保留，本 fork 在 `module.prop`、`Cargo.toml`/`sys.rs`、`src/cvchg.c`、`service.sh`、`customize.sh`、`README.md` 修改，并新增 `ACE6-FORK.md`、`bin/pdqc-watch.sh`，详见 [engine/ACE6-FORK.md](engine/ACE6-FORK.md)。Copyright (C) 2025-2026 aapplle；许可全文见 `engine/LICENSE`、根 `LICENSE`、`docs/licenses/GPL-2.0.txt`。引擎模块以独立 ZIP 发布，模块 ID 仍为 `cvchg`；ChargeKit dtbo 模块本身不内嵌 cvchg。
 - **参考数据**：`docs/device-matrix-cvchg-v2.4.2-reference.md` 收录了该仓库 `v2.4.2` 的 59-SKU `BUILTIN_PROFILES` 表（commit `52838e6`，`src/rust/device.rs`）。该数据按 **GPL-2.0-only** 使用，Copyright (C) 2025-2026 aapplle；许可全文见 `docs/licenses/GPL-2.0.txt`。本仓库只对其做了整理/排版，并在表头注明来源、未逐机验证、非运行时数据库；不改变其许可。
 - 上游 v2.4.3 已移除静态表；现行 HEAD 为 DT/sysfs 自标定。
 

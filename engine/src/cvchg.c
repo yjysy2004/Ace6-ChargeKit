@@ -154,14 +154,15 @@ MODULE_PARM_DESC(full_debug, "1 = verbose kmsg for full_hook");
 static int pdqc_cap_ma;
 static unsigned long pdqc_cap_updated;
 #define PDQC_CAP_MAX_MA 5000
+#define PDQC_TRANSIENT_MAX_MA 800
 #define PDQC_CAP_FRESH_JIFFIES (3 * HZ)
 static int pdqc_cap_set(const char *val, const struct kernel_param *kp)
 {
-	int v = 0, ret = kstrtoint(val, 0, &v);
+	int v = 0, ret = kstrtoint(val, 10, &v);
 
 	if (ret)
 		return ret;
-	if (v < 0 || v > PDQC_CAP_MAX_MA)
+	if (v != 0 && (v < PDQC_TRANSIENT_MAX_MA || v > PDQC_CAP_MAX_MA))
 		return -EINVAL;
 	WRITE_ONCE(pdqc_cap_ma, v);
 	WRITE_ONCE(pdqc_cap_updated, jiffies);
@@ -259,11 +260,10 @@ static bool vote_target_votable(unsigned long votable)
  * 原厂 PD/QC 在 DT 中 pd/qc-iclmax=2000、input-power-mw[PD/QC]=18000，
  * 在 oplus_wired 里最终以 WIRED_ICL 的 SPEC_VOTER 投票体现。
  * 这里只在用户态看守启用 pdqc_cap_ma 时，把 SPEC_VOTER（WIRED_ICL）从原厂值抬到目标值；
- * 不修改其他 voter，COOL_DOWN / BTB_TEMP_OVER / HIDL 等安全与策略票仍按 Min 生效。
+ * 不修改其他 voter，COOL_DOWN / HIDL 等既有安全与策略 voter 原样保留、仍按 Min 生效（具体安全票由厂商栈决定，不删除任何既有 voter）。
  * 跳过 BOOST/BUCK 过渡期固定的 500mA，避免干扰升压/降压瞬态。
  * 用户态只在 charge_type 为 PD/PD_DRP/QC2/QC3 时打开 pdqc_cap_ma。
  */
-#define PDQC_TRANSIENT_MAX_MA 800
 
 static bool vote_target_wired_votable(unsigned long votable)
 {

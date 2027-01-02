@@ -1398,6 +1398,7 @@ pub fn clear_kernel_hooks_opts(env: &SysEnv, keep_svooc_init: bool) {
         "svooc_warm_hook",
         "pps_unlock_55w",
         "pps_ibat_target_ma",
+        "pdqc_cap_ma",
     ] {
         if keep_svooc_init && *param == "svooc_init_cap_ma" {
             continue;

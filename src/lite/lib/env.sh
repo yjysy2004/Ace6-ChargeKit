@@ -259,24 +259,27 @@ cvchg_detect() {
 #       BL_SOURCE JAILBREAK CVCHG_STATE KERNEL_ENGINE DTBO_WRITE_ALLOWED
 engine_select() {
     bl_detect
-    # Lite：只走 dtbo；保留越狱模式检测；不检测 cvchg/不进入内核引擎。
+    # Lite：只走 dtbo；保留越狱模式检测；不进入内核引擎，但会检测 cvchg/GPL 引擎并拒绝共存。
     # 目标：已解锁 BL + 永久 root，使用任意内核（不绑定内核版本/环境）。
     if jailbreak_mode; then JAILBREAK=1; else JAILBREAK=0; fi
-    CVCHG_STATE=missing
+    cvchg_detect
     KERNEL_ENGINE=missing
     ENGINE=dtbo
     if [ "$JAILBREAK" = "1" ]; then
         ENGINE_REASON=jailbreak
         DTBO_WRITE_ALLOWED=0
-    elif [ "$BL_STATE" = "unlocked" ]; then
-        ENGINE_REASON=bl-unlocked
-        DTBO_WRITE_ALLOWED=1
     elif [ "$BL_STATE" = "locked" ]; then
         ENGINE_REASON=bl-locked
         DTBO_WRITE_ALLOWED=0
-    else
+    elif [ "$BL_STATE" != "unlocked" ]; then
         ENGINE_REASON=bl-unknown
         DTBO_WRITE_ALLOWED=0
+    elif [ "$CVCHG_STATE" != "missing" ]; then
+        ENGINE_REASON=cvchg-present
+        DTBO_WRITE_ALLOWED=0
+    else
+        ENGINE_REASON=bl-unlocked
+        DTBO_WRITE_ALLOWED=1
     fi
     return 0
 }
@@ -288,7 +291,7 @@ engine_reason_cn() {
         bl-locked) echo "BL 已锁定" ;;
         bl-unknown) echo "BL 状态未知" ;;
         jailbreak) echo "越狱临时 root（LKM late-load）" ;;
-        cvchg-present) echo "检测到 cvchg（内核引擎）" ;;
+        cvchg-present) echo "检测到 cvchg/内核引擎（Lite 禁止同装）" ;;
         *) echo "未识别的引擎原因" ;;
     esac
 }

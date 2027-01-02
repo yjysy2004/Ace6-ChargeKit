@@ -608,6 +608,7 @@ const ENGINE_REASON_ZH = {
   'jailbreak': '越狱/临时 root',
   'bl-locked': 'BL 未解锁',
   'bl-unknown': 'BL 状态未知',
+  'cvchg-present': '检测到内核引擎（Lite 禁止与引擎同装）',
 };
 const BL_ZH = { unlocked: '已解锁', locked: '已锁定', unknown: '未知' };
 const VB_ZH = { green: '绿色', orange: '橙色', yellow: '黄色', red: '红色', unknown: '未知' };

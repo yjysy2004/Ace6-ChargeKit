@@ -1,6 +1,8 @@
+> **Ace6 ChargeKit GPL 引擎 fork（v2.6.0-beta.1-ace6.1）**：本包由 Ace6-ChargeKit 仓库构建，基于 aapplle/op13-cvchg v2.6.0-beta.1（GPL-2.0-only）。Ace 6 上默认启用 PD/QC 27W 内核钩子（`pdqc_cap_ma`，WIRED_ICL/SPEC_VOTER）；其他机型默认关闭。详见包内 `README-ACE6.md` 与仓库 `engine/ACE6-FORK.md`。
+
 # 恒压充电控制模块 `cvchg`（KernelSU / Magisk）
 
-- **当前版本**：`v2.4.3`（`versionCode=153`）
+- **当前版本**：`v2.6.0-beta.1-ace6.1` GPL fork（上游 `v2.6.0-beta.1`，`versionCode=1581`，`ko_abi=11`）
 - **适用环境**：欧加系（一加 / OPPO / 真我）搭载 `oplus_chg_v2` + `/proc/oplus-votable` 的高通与联发科（天玑 9300–9600）设备（ColorOS / OxygenOS / realme UI，KernelSU & Magisk），以运行时 DT + sysfs 全自动标定替代静态机型表（覆盖高通与天玑全系新老机型）与 5 世代 GKI KMI 内核模块自动路由。
 - **工作原理**：零依赖 Rust 静态统一主控（`bin/cvchg`）+ 轻量运行期可逆内核模块（`bin/ko/<kmi>.ko`），不刷分区、不改 `dtbo`、不修改原厂驱动镜像。
 

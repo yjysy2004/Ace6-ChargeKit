@@ -170,6 +170,7 @@ if [ "$ENGINE" != "dtbo" ] || [ "$DTBO_WRITE_ALLOWED" != "1" ]; then
         jailbreak)  ui_print "  原因：越狱/临时 root（LKM late-load）；Lite 保留越狱检测，拒绝安装。" ;;
         bl-locked)  ui_print "  原因：Bootloader 显示已锁定；Lite 拒绝安装。" ;;
         bl-unknown) ui_print "  原因：Bootloader 状态未知（cmdline 冲突/异常，或读不到）；Lite 拒绝安装。" ;;
+        cvchg-present) ui_print "  原因：检测到 cvchg/内核引擎；Lite 禁止与引擎同装，拒绝安装。" ;;
         *)          ui_print "  原因：${ENGINE_REASON:-未知}。" ;;
     esac
     ui_print "  Lite 仅支持已解锁 BL + 永久 root 的 dtbo 路径（任意内核）。"

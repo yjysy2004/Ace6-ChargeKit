@@ -39,6 +39,16 @@ C_ABI=$(awk '/^#define[[:space:]]+CVCHG_KO_ABI[[:space:]]+/{print $3; exit}' "$C
 R_ABI=$(awk '/pub const EXPECTED_KO_ABI/{gsub(/;/,"",$NF); print $NF; exit}' "$ROOT/engine/src/rust/sys.rs" | tr -d '\r[:space:]')
 [ -n "$C_ABI" ] && [ "$C_ABI" = "$R_ABI" ] || fail "ko_abi mismatch C=$C_ABI Rust=$R_ABI"
 [ "$C_ABI" -ge 11 ] || fail "our fork must bump ko_abi above upstream 10 (got $C_ABI)"
+grep -q 'pdqc_cap_ma' "$ROOT/engine/src/rust/sys.rs" || fail "pdqc_cap_ma must be in clear_kernel_hooks_opts"
+grep -q 'kstrtoint(val, 10, &v)' "$C" || fail "pdqc param must parse base 10"
+grep -q 'v != 0 && (v < PDQC_TRANSIENT_MAX_MA' "$C" || fail "pdqc param must reject 1..799"
+grep -q 'battery_log_head' "$WATCH" && grep -q 'battery_log_content' "$WATCH" || fail "watcher must read OPLUS battery_log charge_type"
+grep -q 'PDQC_PARAM' "$WATCH" && grep -q 'PDQC_BATT_DIR' "$WATCH" || fail "watcher test overrides missing"
+grep -q 'pdqc-watch.pid' "$WATCH" || fail "watcher pidfile missing"
+grep -q '.cvchg.lock' "$WATCH" || fail "watcher must gate on controller lock"
+grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
+grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"
+grep -q 'cvchg-present' "$ROOT/src/lite/customize.sh" || fail "Lite installer must reject cvchg"
 
 echo "== finite-state model: PD/QC hook =="
 python3 - <<'PY'
@@ -64,6 +74,64 @@ for cap in (0, 1, 799, 800, 2000, 3000, 5000, 5001):
 if bad: raise SystemExit('FAIL: '+repr(bad[:4]))
 print('pdqc hook state-space: 0 violations')
 PY
+
+echo "== behavioural: watcher waits for ko, reads battery_log, debounces/exit =="
+python3 - "$WATCH" <<'WATCHTEST'
+import os, subprocess, sys, tempfile, time
+watch = sys.argv[1]
+tmp = tempfile.mkdtemp(prefix='pdqc-watch-')
+mod = os.path.join(tmp, 'mod'); os.makedirs(os.path.join(mod, 'logs/.cvchg.lock'))
+batt = os.path.join(tmp, 'batt'); os.makedirs(batt)
+param = os.path.join(tmp, 'param')
+pidfile = os.path.join(mod, 'pdqc-watch.pid')
+head = os.path.join(batt, 'battery_log_head')
+content = os.path.join(batt, 'battery_log_content')
+
+def setlog(ct, head_txt=None):
+    with open(head, 'w') as f:
+        f.write(head_txt or ',batt_temp,ui_soc,charge_type\n')
+    with open(content, 'w') as f:
+        f.write(',36,50,%s\n' % ct)
+
+def readp():
+    try:
+        return open(param).read().strip()
+    except FileNotFoundError:
+        return None
+
+env = dict(os.environ, MODDIR=mod, PDQC_PARAM=param, PDQC_BATT_DIR=batt, PDQC_SLEEP='0.05')
+setlog('6')
+p = subprocess.Popen(['sh', watch, '3000'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    time.sleep(0.3)
+    assert p.poll() is None, 'watcher exited before param appeared'
+    open(param, 'w').write('0\n')
+    ok = False
+    for _ in range(80):
+        time.sleep(0.05)
+        if readp() == '3000':
+            ok = True
+            break
+    assert ok, 'watcher did not raise param after ko param appeared (P0-1)'
+    setlog('8')
+    time.sleep(0.3)
+    assert readp() == '0', 'PPS charge_type=8 must not keep 3000 (got %r)' % readp()
+    setlog('11')
+    time.sleep(0.3)
+    assert readp() == '3000', 'QC2 charge_type=11 must raise 3000 (got %r)' % readp()
+    setlog('Fast')
+    time.sleep(0.25)
+    assert readp() == '0', 'non-enum string must write 0 (got %r)' % readp()
+    p.terminate()
+    p.wait(timeout=3)
+    time.sleep(0.1)
+    assert readp() == '0', 'TERM must write 0'
+    assert not os.path.exists(pidfile), 'pidfile not removed on exit'
+finally:
+    if p.poll() is None:
+        p.kill()
+print('watcher behaviour: wait-for-param / battery_log / debounce / TERM-cleanup OK')
+WATCHTEST
 
 echo "== finite-state model: watcher =="
 python3 - <<'PY'

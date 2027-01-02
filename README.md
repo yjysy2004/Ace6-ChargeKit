@@ -26,7 +26,7 @@
 ## GPL 引擎模块（v2.6.0-beta.1-ace6.1，cvchg fork）
 
 - `engine/` 收编了 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg) `v2.6.0-beta.1`（GPL-2.0-only）源码，提供**多机型 + 运行时读取设备树/机型自动标定 + 最新连续 CC/CV 算法**；它是独立模块 ZIP（模块 ID 仍为 `cvchg`），与 ChargeKit dtbo 模块分开安装。
-- **互补融合**：本 fork 把 Ace 6 的 `pdqc_27w`（PD/QC 27W）接进引擎内核模块：`WIRED_ICL`/`SPEC_VOTER` 从原厂 2000mA 抬到 3000mA；只抬 `SPEC_VOTER`、不降值、跳过 500mA 升降压瞬态，其他安全/策略 voter 仍由 Min 生效；默认只对 Ace 6 开启，其他机型默认关闭（`/data/adb/modules/cvchg/pdqc_27w` 可覆盖）。
+- **互补融合**：本 fork 把 Ace 6 的 `pdqc_27w`（PD/QC 27W）接进引擎内核模块：`WIRED_ICL`/`SPEC_VOTER` 从原厂 2000mA 抬到 3000mA；只抬 `SPEC_VOTER`、不降值、跳过 500mA 升降压瞬态，其他既有 voter 仍由 Min 生效；看守从 OPLUS `battery_log` 读 `charge_type`，等待 ko 参数+控制器锁后工作，随引擎停止/禁用/卸载清 0；默认只对 Ace 6 开启，其他机型默认关闭（`/data/adb/modules/cvchg/pdqc_27w` 可覆盖）。
 - ChargeKit 全功能版检测到 `/data/adb/modules/cvchg` 会让位（`ENGINE=kernel`）；Lite 禁止与引擎同装；切换前先还原 dtbo。
 - 引擎发布 ZIP 由本仓库源码构建（Rust `bin/cvchg` + 5 个 KMI `ko`）；`engine/src`、`engine/abi` 完整保留；详见 [engine/ACE6-FORK.md](engine/ACE6-FORK.md)。
 

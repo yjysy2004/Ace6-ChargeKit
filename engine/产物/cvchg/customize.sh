@@ -35,6 +35,9 @@ if [ -n "$_modpath_norm" ] && [ "$_modpath_norm" != "/data/adb/modules/cvchg" ];
     if [ -f /data/adb/modules/cvchg/devicepolicy.orig.xml ]; then
         cp -af /data/adb/modules/cvchg/devicepolicy.orig.xml "$MODPATH/devicepolicy.orig.xml" 2>/dev/null || true
     fi
+    if [ -f /data/adb/modules/cvchg/pdqc_27w ]; then
+        cp -af /data/adb/modules/cvchg/pdqc_27w "$MODPATH/pdqc_27w" 2>/dev/null || true
+    fi
     if [ -d /data/adb/modules/cvchg/logs ]; then
         ui_print "- 保留历史日志与充电记录: logs/"
         mkdir -p "$MODPATH/logs"
