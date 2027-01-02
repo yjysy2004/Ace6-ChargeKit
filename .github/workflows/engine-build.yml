@@ -277,26 +277,21 @@ jobs:
             cp -f "$kof" _ko_all/
           done
           ls -lh _ko_all
-          ENGINE_RUST_BIN="$PWD/_ci_artifacts/cvchg-rust-bin/cvchg" ENGINE_KO_DIR="$PWD/_ko_all" bash build-engine.sh
           ENGINE_RUST_BIN="$PWD/_ci_artifacts/cvchg-rust-bin/cvchg" ENGINE_KO_DIR="$PWD/_ko_all" bash build.sh
           bash build-lite.sh
-          ls -lh dist/Ace6-ChargeKit-Engine-*.zip dist/Ace6-ChargeKit-v*.zip dist/Ace6-ChargeKit-Lite-*.zip
-          ENGINE_ZIP=$(ls dist/Ace6-ChargeKit-Engine-*.zip | grep -v -- '-source.zip' | head -1)
-          test -n "$ENGINE_ZIP"
-          unzip -p "$ENGINE_ZIP" module.prop | head -6
-          unzip -l "$ENGINE_ZIP" | grep -E 'bin/cvchg$|bin/ko/|pdqc-watch' | head -20
-          unzip -p "$ENGINE_ZIP" bin/ko/6.6-android15-8-4k.ko | sha256sum
-          unzip -p "$ENGINE_ZIP" bin/cvchg | sha256sum
+          ls -lh dist/Ace6-ChargeKit-v*.zip dist/Ace6-ChargeKit-Lite-*.zip
+          FULL_ZIP=$(ls dist/Ace6-ChargeKit-v*.zip | grep -v -- '-source.zip' | head -1)
+          test -n "$FULL_ZIP"
+          unzip -p "$FULL_ZIP" module.prop | head -6
+          unzip -l "$FULL_ZIP" | grep -E 'engine/bin/cvchg$|engine/bin/ko/|engine/bin/pdqc-watch|webroot/engine/index.html|^.* bin/cvchg$' | head -20
+          unzip -p "$FULL_ZIP" engine/bin/ko/6.6-android15-8-4k.ko | sha256sum
+          unzip -p "$FULL_ZIP" engine/bin/cvchg | sha256sum
 
-      - name: Upload GPL engine artifacts
+      - name: Upload unified ChargeKit artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ace6-chargekit-engine
+          name: ace6-chargekit-release
           path: |
-            dist/Ace6-ChargeKit-Engine-*.zip
-            dist/Ace6-ChargeKit-Engine-*.sha256
-            dist/Ace6-ChargeKit-Engine-*-source.zip
-            dist/Ace6-ChargeKit-Engine-*-source.zip.sha256
             dist/Ace6-ChargeKit-v*.zip
             dist/Ace6-ChargeKit-v*.sha256
             dist/Ace6-ChargeKit-v*-source.zip

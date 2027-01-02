@@ -5,7 +5,7 @@
 > - **aapplle/op13-cvchg**：最新正式版 `v2.5.0`（`versionCode=157`、`ko_abi=10`，2026-12-27），最新预发布 `v2.6.0-beta.1`（`versionCode=158`、`ko_abi=10`，2026-12-31），`main` 提交 `91b9ae4`（2026-12-31），许可 GPL-2.0-only。
 > - **Ace6 ChargeKit**：`v1.4.4-ace6.49`（全功能）与 `v1.4.4-lite-ace6.49`（Lite），`versionCode=53`，提交 `2c44367`；配套 Kernel Center `v2.6.20`（充电以外的内核功能模块，不在本文功能对比内）。
 >
-> 说明：cvchg 已按 **GPL-2.0-only** 收编为本仓库的独立 GPL 引擎（`engine/`，上游 `v2.6.0-beta.1` fork；见 [engine/ACE6-FORK.md](../engine/ACE6-FORK.md)），ChargeKit dtbo 模块本身仍不内嵌 cvchg；本文只做事实对照与场景建议。2027-01-02 晚更新：GPL 引擎 fork 新增 Ace 6 PD/QC 27W 内核钩子（默认仅 Ace 6）；Lite 增加 cvchg 检测（拒绝/停用）。cvchg 的数据来自其 README、Release 说明与配置文档；ChargeKit 的数据来自本仓库当前代码与 README。两边都仍有真机未验收项，不能把 Host 测试通过当作真机通过。
+> 说明：cvchg 已按 **GPL-2.0-only** 收编为本仓库的 GPL 引擎（`engine/`，上游 `v2.6.0-beta.1` fork；见 [engine/ACE6-FORK.md](../engine/ACE6-FORK.md)），并于 v1.5.0 起内置进 ChargeKit 完整版包（同一模块，`engine/` 子目录）；本文只做事实对照与场景建议。2027-01-02 晚更新：GPL 引擎 fork 新增 Ace 6 PD/QC 27W 内核钩子（默认仅 Ace 6）；Lite 增加 cvchg 检测（拒绝/停用）。cvchg 的数据来自其 README、Release 说明与配置文档；ChargeKit 的数据来自本仓库当前代码与 README。两边都仍有真机未验收项，不能把 Host 测试通过当作真机通过。
 
 ## 0. 先给结论
 

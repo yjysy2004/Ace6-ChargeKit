@@ -25,10 +25,10 @@ sh /data/adb/modules/ace6_charge_kit/bin/engine-status.sh 2>/dev/null
 4. PD 充电器（9V）充电：`cat /proc/oplus-votable/WIRED_ICL/status`，有效值应达 **3000mA**（若 COOL_DOWN 等票压低则记录）；`dmesg` 无异常。
 5. WebUI「还原为原厂」→ `dtbo-guard` 校验 exact，重启后与原厂一致。
 
-## 2. 纯 GPL 引擎路径（越狱/临时 root、不写分区）
+## 2. 内置引擎路径（越狱/临时 root、不写分区）
 
 1. 确认 ChargeKit 未写 dtbo（已还原）或未安装 ChargeKit。
-2. 安装 `Ace6-ChargeKit-Engine-v2.6.0-beta.1-ace6.1.zip`（ID `cvchg`），完整重启。
+2. 安装完整版 `Ace6-ChargeKit-v1.5.0-ace6.63.zip`（内置 GPL 引擎；旧版可装独立引擎包），完整重启。越狱/临时 root 下安装器与服务会自动走内置引擎、不写 dtbo。
 3. 验证：
    ```sh
    cat /sys/module/cvchg/parameters/ko_abi            # 11
@@ -58,7 +58,7 @@ sh /data/adb/modules/ace6_charge_kit/bin/engine-status.sh 2>/dev/null
 
 ## 5. 越狱/临时 root
 
-- 用纯引擎（不装 ChargeKit dtbo/Lite）；确认引擎 `customize.sh` 不校验 BL、`service.sh` 正常加载 5 KMI；`Engine` 的 PD/QC 27W 是否需关闭：`pdqc_27w=0`（越狱下如不想用内核钩子）。
+- 用完整版（内置引擎，自动识别越狱/临时 root 并禁止写 dtbo）；确认引擎 `customize.sh` 不校验 BL、`service.sh` 正常加载 5 KMI；`Engine` 的 PD/QC 27W 是否需关闭：`pdqc_27w=0`（越狱下如不想用内核钩子）。
 - 全功能 ChargeKit 在 JAILBREAK=1 时让位；Lite 拒绝安装；记录结果。
 
 ## 6. 回滚

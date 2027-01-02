@@ -98,7 +98,7 @@ if [ "$ENGINE" != "dtbo" ]; then
         exec sh "$_eng_dir/service.sh"
     fi
     if [ "$KERNEL_ENGINE" = "cvchg" ]; then
-        log "引擎门禁：检测到 cvchg 但内置引擎缺失（$_eng_dir）；请重新刷入完整包，或安装独立纯引擎包"
+        log "引擎门禁：检测到 cvchg 但内置引擎缺失（$_eng_dir）；请重新刷入完整包（引擎已并入完整包）"
     fi
     exit 0
 fi

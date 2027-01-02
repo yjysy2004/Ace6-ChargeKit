@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# INTERNAL ONLY: standalone cvchg package is no longer published; the release is the unified full
+# package built by build.sh (engine embedded under engine/). Kept for local/CI artifact checks.
 # Package the GPL cvchg-fork engine module (Ace6 ChargeKit Engine).
 # Requires binaries built from THIS fork's source (CI):
 #   ENGINE_RUST_BIN=<path to bin/cvchg> ENGINE_KO_DIR=<dir with 5 KMI .ko>
