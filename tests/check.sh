@@ -191,6 +191,8 @@ assert '未检测到 cvchg，ChargeKit 不会写 dtbo，请先安装 cvchg（内
 assert '充电控制由 cvchg 接管，ChargeKit 不写 dtbo/不启动 unthrottle' in app
 assert '引擎状态读取失败' in app
 assert 'loadEngine(true)' in app and 'applyEngineGate' in app and 'syncUtGateNote' in app
+assert 'afterPaint' in app and 'bindSwipe' in app and 'touchstart' in app and 'touchend' in app
+assert "loadEngine(false);" in app and 'SYS_TTL' in app and 'CVLOG_TTL' in app
 assert '.engine-line' in css and '.engine-banner' in css and '.engine-gate-note' in css
 assert "engineDenyWrite('功能切换')" in app and "engineDenyWrite('恒压参数保存')" in app
 assert "engineDenyWrite('运行时解限')" in app and "engineDenyWrite('dtbo 写入')" in app

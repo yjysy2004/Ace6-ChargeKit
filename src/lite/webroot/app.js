@@ -10,9 +10,12 @@ const KEEP = 150;
 const CELL_SERIES = 2; /* Ace 6: 2S 双电芯；obk vbat 是单电芯，current 是串联电流 */
 const ENGINE_TTL = 30000; /* 引擎状态最短重读间隔（ms），刷新/操作前会强制重读 */
 const SLOW_EVERY = 5;     /* 每 N 次 tick 才读一次 dmesg（约 10 秒），其余 tick 复用缓存 */
+const SYS_TTL = 15000;     /* 系统页/日志页缓存有效期：15 秒内切回不重复跑 root shell */
+const CVLOG_TTL = 10000;   /* 恒压守护日志缓存有效期（ms） */
 const M_NODES = '__CK_NODES_7f3__';
 const M_SLOW = '__CK_SLOW_7f3__';
 const M_VER = '__CK_VER_7f3__';
+const M_SYS = '__CK_SYSLOG_7f3__';
 
 /* ------------------------------------------------------------ 执行层 -- */
 
@@ -172,6 +175,10 @@ const S = {
   aboutLoaded: false,  /* 关于页版本信息是否已读取 */
   engine: null,        /* engine-status.sh 解析结果；ok=false 表示读取失败或输出无效 */
   engineAt: 0,         /* 上次引擎状态读取时间戳 */
+  sysReq: null,        /* 系统页在途请求 */
+  sysLoadedAt: 0,      /* 系统页上次成功加载时间 */
+  cvLogReq: null,      /* 恒压日志在途请求 */
+  cvLogLoadedAt: 0,    /* 恒压日志上次成功加载时间 */
   sectionsLoaded: false,
   cfgLoaded: false,    /* 最近一次 cfg get 是否读取成功；失败时保留上次成功的值 */
   defLoaded: false,    /* 最近一次 cfg defaults 是否读取成功 */
@@ -1401,7 +1408,7 @@ async function saveCv() {
     } else toast('已保存');
   });
   await loadCfg();
-  loadCvLog();                     /* 保存后刷新守护日志（恒压页此时可见） */
+  loadCvLog(true);                 /* 保存后强制刷新守护日志（恒压页此时可见） */
 }
 
 async function loadCfg() {
@@ -1419,55 +1426,70 @@ async function loadCfg() {
   syncCvGate();                             /* 失败时禁用保存并提示，刷新/重进本页可重试 */
 }
 
-async function loadCvLog() {
-  const cl = await shell('tail -n 60 /data/obk/daemon.log 2>/dev/null');
-  const ds = await obkJson('daemon status');
-  const head = ds ? (ds.running ? '守护运行中 pid ' + ds.pid : '守护未运行') : '';
-  $('#cv-log').textContent = (head ? head + '\n\n' : '') + (cl.stdout.trim() || '暂无日志');
+async function loadCvLog(force) {
+  if (!force && S.cvLogLoadedAt && Date.now() - S.cvLogLoadedAt < CVLOG_TTL) return;
+  if (S.cvLogReq) return S.cvLogReq;
+  S.cvLogReq = (async () => {
+    const cl = await shell('tail -n 60 /data/obk/daemon.log 2>/dev/null');
+    const ds = await obkJson('daemon status');
+    const head = ds ? (ds.running ? '守护运行中 pid ' + ds.pid : '守护未运行') : '';
+    $('#cv-log').textContent = (head ? head + '\n\n' : '') + (cl.stdout.trim() || '暂无日志');
+    S.cvLogLoadedAt = Date.now();
+  })().catch(() => {}).finally(() => { S.cvLogReq = null; });
+  return S.cvLogReq;
 }
 
 /* ------------------------------------------------------------ 系统 ---- */
 
-async function loadSystem() {
-  const d = await obkJson('avb detect');
-  S.detect = d;
-  const dl = $('#detect');
-  dl.textContent = '';
-  const rows = d ? [
-    ['AVB 校验',  d.verification === 'enabled' ? '开启' :
-                  d.verification === 'disabled' ? '已关闭' : '未知'],
-    ['dm-verity', d.verity === 'enabled' ? '开启' :
-                  d.verity === 'disabled' ? '已关闭' : '未知'],
-    ['dtbo 形态', d.dtbo_form],
-    ['dtbo 内容', d.snapshot_dirty ? '已被改动过' : '原厂'],
-    ['处理模式',  d.mode + (d.mode_locked ? ' (自动判定)' : '')],
-    ['引导状态',  (d.bl_state || '--') + (d.bl_locked ? '，显示已锁定' : '')],
-    ['属性伪装',  d.spoof_detected ? '检测到' : '无'],
-  ] : [['状态', '读取失败']];
-  rows.forEach(([k, v]) => {
-    dl.appendChild(el('dt', null, k));
-    dl.appendChild(el('dd', null, String(v)));
-  });
+async function loadSystem(force) {
+  if (!force && S.sysLoadedAt && Date.now() - S.sysLoadedAt < SYS_TTL) return;
+  if (S.sysReq) return S.sysReq;
+  S.sysReq = (async () => {
+    const d = await obkJson('avb detect');
+    S.detect = d;
+    const dl = $('#detect');
+    dl.textContent = '';
+    const rows = d ? [
+      ['AVB 校验',  d.verification === 'enabled' ? '开启' :
+                    d.verification === 'disabled' ? '已关闭' : '未知'],
+      ['dm-verity', d.verity === 'enabled' ? '开启' :
+                    d.verity === 'disabled' ? '已关闭' : '未知'],
+      ['dtbo 形态', d.dtbo_form],
+      ['dtbo 内容', d.snapshot_dirty ? '已被改动过' : '原厂'],
+      ['处理模式',  d.mode + (d.mode_locked ? ' (自动判定)' : '')],
+      ['引导状态',  (d.bl_state || '--') + (d.bl_locked ? '，显示已锁定' : '')],
+      ['属性伪装',  d.spoof_detected ? '检测到' : '无'],
+    ] : [['状态', '读取失败']];
+    rows.forEach(([k, v]) => {
+      dl.appendChild(el('dt', null, k));
+      dl.appendChild(el('dd', null, String(v)));
+    });
 
-  const sj = await obkJson('snap info');
-  const SRC = { live: '安装时的分区', stock: '官方镜像', backup: '救砖备份', dirty: '已改动过的分区，不等于出厂' };
-  const bk = (await shell("sed -n 's/^file=//p' /data/obk/restore.conf 2>/dev/null")).stdout.trim();
-  const sd = $('#snap');
-  sd.textContent = '';
-  const srows = sj ? [
-    ['机型', sj.device],
-    ['来源', SRC[sj.source] || sj.source],
-    ['属性快照', sj.props + ' 条'],
-    ['子树快照', sj.trees + ' 条'],
-  ] : [['状态', '当前系统版本尚无快照，应用时会自动建立']];
-  srows.push(['救砖备份', bk || '尚未导出']);
-  srows.forEach(([k, v]) => {
-    sd.appendChild(el('dt', null, k));
-    sd.appendChild(el('dd', null, String(v)));
-  });
-
-  const lg = await shell('tail -n 60 /data/obk/service.log 2>/dev/null');
-  $('#syslog').textContent = lg.stdout.trim() || '暂无日志';
+    const sj = await obkJson('snap info');
+    const SRC = { live: '安装时的分区', stock: '官方镜像', backup: '救砖备份', dirty: '已改动过的分区，不等于出厂' };
+    /* 救砖备份路径与 service.log 合并成一次 root shell，避免切到系统页连跑 4 条命令 */
+    const sh = await shell("sed -n 's/^file=//p' /data/obk/restore.conf 2>/dev/null; echo '" + M_SYS + "'; tail -n 60 /data/obk/service.log 2>/dev/null");
+    const raw = String(sh.stdout || '');
+    const mi = raw.indexOf(M_SYS);
+    const bk = (mi >= 0 ? raw.slice(0, mi) : raw).trim();
+    const logText = mi >= 0 ? raw.slice(mi + M_SYS.length) : raw;
+    const sd = $('#snap');
+    sd.textContent = '';
+    const srows = sj ? [
+      ['机型', sj.device],
+      ['来源', SRC[sj.source] || sj.source],
+      ['属性快照', sj.props + ' 条'],
+      ['子树快照', sj.trees + ' 条'],
+    ] : [['状态', '当前系统版本尚无快照，应用时会自动建立']];
+    srows.push(['救砖备份', bk || '尚未导出']);
+    srows.forEach(([k, v]) => {
+      sd.appendChild(el('dt', null, k));
+      sd.appendChild(el('dd', null, String(v)));
+    });
+    $('#syslog').textContent = logText.trim() || '暂无日志';
+    S.sysLoadedAt = Date.now();
+  })().catch(() => {}).finally(() => { S.sysReq = null; });
+  return S.sysReq;
 }
 
 /* 关于页版本号：首次进入关于页时才读；模块版本与 obk 版本合并成一次 shell */
@@ -1531,7 +1553,7 @@ async function doRevert() {
   }
   S.pending = {};
   await loadSections();
-  await loadSystem();
+  await loadSystem(true);
   const post = await shell('sh ' + MOD + '/bin/dtbo-guard.sh post-revert');
   const stateOk = !!(S.dtbo && (S.dtbo.reverted || S.dtbo.stock));
   if (post.code !== 0 || !stateOk) {
@@ -1671,32 +1693,43 @@ function stopPolling() {
   if (S.timer !== null) { clearInterval(S.timer); S.timer = null; }
 }
 
-/* 切页：只有监控页轮询；功能/恒压/系统/关于首次进入时再读自己的数据 */
+/* 切页：先切 DOM，再在下一帧之后加载数据，避免 root shell 把切页卡住 */
+function afterPaint(fn) {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => setTimeout(fn, 0));
+  } else {
+    setTimeout(fn, 0);
+  }
+}
+
 function showView(view) {
   $$('.tab').forEach((x) => x.classList.toggle('is-on', x.dataset.view === view));
   $$('.view').forEach((x) => x.classList.toggle('is-on', x.id === 'view-' + view));
   S.view = view;
   if (view === 'monitor') {
-    tick();                                  /* 切回监控页立即刷新一次并恢复轮询 */
     startPolling();
+    afterPaint(() => { if (S.view === 'monitor') tick(); }); /* 先显示缓存画面，再刷新首帧 */
     return;
   }
   stopPolling();
-  if (view === 'features') {
-    loadEngine(true);                        /* 进入功能页时重读引擎/环境状态 */
-    ensureSections();
-    ensureUnthrottle();
-  } else if (view === 'charge') {
-    if (!S.cfgTried || !cvCfgReady()) {
-      loadCfg().then(() => { if (S.view === 'charge') loadCvLog(); }).catch(() => {});
-    } else {
-      loadCvLog();
+  afterPaint(() => {
+    if (S.view !== view) return;
+    if (view === 'features') {
+      loadEngine(false);                     /* 进页使用 30 秒节流，不强制新增 root shell */
+      ensureSections();
+      ensureUnthrottle();
+    } else if (view === 'charge') {
+      if (!S.cfgTried || !cvCfgReady()) {
+        loadCfg().then(() => { if (S.view === 'charge') loadCvLog(); }).catch(() => {});
+      } else {
+        loadCvLog();
+      }
+    } else if (view === 'system') {
+      loadSystem();
+    } else if (view === 'about') {
+      loadAbout();
     }
-  } else if (view === 'system') {
-    loadSystem();
-  } else if (view === 'about') {
-    loadAbout();
-  }
+  });
 }
 
 /* 右上角「刷新」只重读当前页 + 引擎，不再把隐藏页也全量读一遍 */
@@ -1713,9 +1746,9 @@ async function refreshCurrent() {
     await loadUnthrottle();
   } else if (v === 'charge') {
     await loadCfg();
-    await loadCvLog();
+    await loadCvLog(true);
   } else if (v === 'system') {
-    await loadSystem();
+    await loadSystem(true);
   } else if (v === 'about') {
     await loadAbout(true);
   }
@@ -1723,6 +1756,53 @@ async function refreshCurrent() {
 }
 
 /* ------------------------------------------------------------ 启动 ---- */
+
+/* 左右滑动切页：只认明显水平滑动；不抢控件、横向滚动区、屏幕边缘返回手势。
+   不 preventDefault：纵向滚动和输入仍交给 WebView 原生处理。 */
+function bindSwipe() {
+  const ORDER = ['monitor', 'features', 'charge', 'system', 'about'];
+  const IGNORE = 'input,textarea,select,button,a,label,summary,pre,.tabs,.seg,.log,#chart,.modal,.sw';
+  const EDGE = 28;                 /* 屏幕左右边缘留给系统返回手势 */
+  let tr = null;
+  function hasHScroll(node) {
+    let n = node;
+    while (n && n.nodeType === 1 && n.id !== 'app') {
+      if (n.scrollWidth > n.clientWidth + 2) {
+        let ox = '';
+        try { ox = getComputedStyle(n).overflowX || ''; } catch (e) { ox = ''; }
+        if (ox === 'auto' || ox === 'scroll') return true;
+      }
+      n = n.parentElement;
+    }
+    return false;
+  }
+  document.addEventListener('touchstart', (e) => {
+    tr = null;
+    if (!e.touches || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const target = e.target;
+    if (!t || !target) return;
+    const w = window.innerWidth || document.documentElement.clientWidth || 0;
+    if (w && (t.clientX < EDGE || t.clientX > w - EDGE)) return;
+    if (target.closest && target.closest(IGNORE)) return;
+    if (hasHScroll(target)) return;
+    tr = { x: t.clientX, y: t.clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { tr = null; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const s = tr; tr = null;
+    if (!s || !e.changedTouches || !e.changedTouches.length) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s.x, dy = t.clientY - s.y;
+    const dt = Date.now() - s.t;
+    if (dt > 800 || Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    const i = ORDER.indexOf(S.view);
+    if (i < 0) return;
+    const ni = i + (dx < 0 ? 1 : -1);   /* 左滑=下一页，右滑=上一页；到边界不循环 */
+    if (ni < 0 || ni >= ORDER.length) return;
+    showView(ORDER[ni]);
+  }, { passive: true });
+}
 
 function bindTabs() {
   $$('.tab').forEach((t) => {
@@ -1736,6 +1816,7 @@ function bindTabs() {
       drawChart();
     };
   });
+  bindSwipe();
 }
 
 async function boot() {
