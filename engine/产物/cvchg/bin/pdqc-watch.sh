@@ -21,9 +21,14 @@ cleanup() {
 trap 'cleanup; exit 0' INT TERM HUP
 
 # Single instance: an alive previous watcher owns the job.
+# Verify the PID is actually a pdqc-watch process (avoid stale/reused PID blocking startup).
 if [ -f "$PIDFILE" ]; then
     old=$(cat "$PIDFILE" 2>/dev/null)
-    [ -n "$old" ] && kill -0 "$old" 2>/dev/null && exit 0
+    if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+        case "$(tr '\000' ' ' < "/proc/$old/cmdline" 2>/dev/null)" in
+            *pdqc-watch.sh*) exit 0 ;;
+        esac
+    fi
 fi
 [ -n "$MODDIR" ] && echo $$ > "$PIDFILE" 2>/dev/null
 

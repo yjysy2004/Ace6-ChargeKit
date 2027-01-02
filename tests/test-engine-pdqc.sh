@@ -45,6 +45,7 @@ grep -q 'v != 0 && (v < PDQC_TRANSIENT_MAX_MA' "$C" || fail "pdqc param must rej
 grep -q 'battery_log_head' "$WATCH" && grep -q 'battery_log_content' "$WATCH" || fail "watcher must read OPLUS battery_log charge_type"
 grep -q 'PDQC_PARAM' "$WATCH" && grep -q 'PDQC_BATT_DIR' "$WATCH" || fail "watcher test overrides missing"
 grep -q 'pdqc-watch.pid' "$WATCH" || fail "watcher pidfile missing"
+grep -q '/proc/\$old/cmdline' "$WATCH" || fail "watcher must verify pidfile PID identity"
 grep -q '.cvchg.lock' "$WATCH" || fail "watcher must gate on controller lock"
 grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
 grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"

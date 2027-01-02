@@ -15,7 +15,7 @@
 - **Ace 6 PD/QC 27W（`pdqc_27w`）接进内核模块**：
   - 新增 `pdqc_cap_ma` 模块参数（0 = 关，800–5000 mA）与 `pdqc_debug`；`vote` kprobe 对 `WIRED_ICL` 的 `SPEC_VOTER` 抬升（原厂快照：`pd/qc-iclmax=2000`、`input-power-mw[PD/QC]=18000` → 目标 3000mA/27000mW）。
   - 只抬 `SPEC_VOTER` 且只升不降；`COOL_DOWN_VOTER`、`BTB_TEMP_OVER_VOTER`、`HIDL_VOTER` 等安全/策略票保持，由 `WIRED_ICL` 的 Min 投票继续裁决；BOOST/BUCK 过渡期 500mA 不抬升。
-  - 看守 `bin/pdqc-watch.sh` 等待 ko 参数与控制器锁出现后工作，从 OPLUS `battery_log_head/content` 解析 `charge_type`；仅 PD(6)/PD_DRP(7)/QC2(11)/QC3(12) 连续 2 次确认时写 3000，离开立即写 0；0.25s 轮询、单实例 PID、模块 disable/remove 或控制器停止时退出写 0；内核 3 秒未刷新自动失效。
+  - 看守 `bin/pdqc-watch.sh` 等待 ko 参数与控制器锁出现后工作，从 OPLUS `battery_log_head/content` 解析 `charge_type`；仅 PD(6)/PD_DRP(7)/QC2(11)/QC3(12) 连续 2 次确认时写 3000，离开立即写 0；0.25s 轮询、单实例 PID（校验进程身份）、模块 disable/remove 或控制器停止时退出写 0；内核 3 秒未刷新自动失效；`service.sh` 的机型识别回退已修。
   - 默认只对 Ace 6（PLQ110/OP6113L1/ktm/ossi）开启，其他机型默认关闭；`/data/adb/modules/cvchg/pdqc_27w`（1/0）可覆盖，升级安装保留该文件；`pdqc_cap_ma` 已加入引擎清理清单。
   - **`ko_abi` 升至 11**：新增参数与钩子契约变更，确保旧 ko（ko_abi=10）会被热替换为 fork 构建的 ko。
 - 模块版本 `v2.6.0-beta.1-ace6.1`（`versionCode=1581`）；移除上游 `updateJson`；名称/描述/署名更新；根仓库整体 GPL-2.0-only。
