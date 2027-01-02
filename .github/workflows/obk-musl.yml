@@ -1,0 +1,47 @@
+name: Build obk v1.0.3 (aarch64 musl static)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'obk-musl/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download zig 0.13.0
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz -o /tmp/zig.tar.xz
+          tar -xf /tmp/zig.tar.xz -C /tmp
+          echo "/tmp/zig-linux-x86_64-0.13.0" >> "$GITHUB_PATH"
+          /tmp/zig-linux-x86_64-0.13.0/zig version
+
+      - name: Clone battery-kit v1.0.3 and build static musl obk
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v1.0.3 https://github.com/SkyBlue997/oplus-battery-kit.git /tmp/bk
+          cd /tmp/bk
+          git rev-parse --short HEAD
+          mkdir -p dist
+          zig cc -target aarch64-linux-musl -static -Os -D_GNU_SOURCE -std=c11 \
+            -Wall -Wextra -Wno-unused-parameter -s -DOBK_VERSION='"1.0.3"' \
+            -o dist/obk src/common.c src/fdt.c src/dtbo.c src/crypto.c src/avb.c \
+            src/profile.c src/cfg.c src/detect.c src/base.c src/cv.c src/batt.c src/main.c
+          file dist/obk
+          readelf -h dist/obk | grep -E 'Class|Machine|Type'
+          ls -l dist/obk
+          sha256sum dist/obk | tee dist/obk.sha256
+
+      - name: Upload musl obk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: obk-v1.0.3-musl-static
+          path: |
+            /tmp/bk/dist/obk
+            /tmp/bk/dist/obk.sha256
+          retention-days: 14
