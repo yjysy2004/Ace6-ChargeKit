@@ -832,7 +832,7 @@ fn test_insmod_error_classification_and_ko_sysfs_hardening() {
 #[test]
 fn test_ko_abi9_canary_recon_and_stat_compat() {
     let (base, env) = make_temp_env("ko_abi9_canary");
-    assert_eq!(EXPECTED_KO_ABI, 10);
+    assert_eq!(EXPECTED_KO_ABI, 11);
 
     // 1. 9-col puc_stat (with orig_last_vbat) remains 100% compatible with existing 8-col consumers
     fs::write(

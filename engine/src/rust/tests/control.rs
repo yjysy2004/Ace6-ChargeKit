@@ -6844,7 +6844,7 @@ fn test_pps_55w_runtime_unlock_dt_gate_power_reconciler_and_webui() {
     )
     .unwrap();
     fs::create_dir_all(&env.cvchg_param_dir).unwrap();
-    fs::write(env.cvchg_param_dir.join("ko_abi"), "10\n").unwrap();
+    fs::write(env.cvchg_param_dir.join("ko_abi"), "11\n").unwrap();
     fs::write(env.cvchg_param_dir.join("full_hook"), "0\n").unwrap();
     fs::write(env.cvchg_param_dir.join("ladder_hook"), "0\n").unwrap();
     fs::write(env.cvchg_param_dir.join("ladder_vbat"), "4570\n").unwrap();

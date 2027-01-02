@@ -20,7 +20,9 @@ if [ -x "$MODDIR/bin/pdqc-watch.sh" ]; then
     _pdqc=0
     _model="$(getprop ro.product.vendor.name 2>/dev/null) $(getprop ro.product.device 2>/dev/null) $(getprop ro.product.model 2>/dev/null)"
     [ -n "$_model" ] || _model="$(cat /proc/device-tree/model 2>/dev/null)"
-    case "$_model" in *PLQ110*|*OP6113L1*|*ktm*|*ossi*) _pdqc=1 ;; esac
+    case " $_model " in
+        *" PLQ110 "*|*" OP6113L1 "*|*" OP6113L1CN "*|*" ktm "*|*" ossi "*) _pdqc=1 ;;
+    esac
     if [ -f "$MODDIR/pdqc_27w" ]; then
         case "$(cat "$MODDIR/pdqc_27w" 2>/dev/null | tr -d '[:space:]')" in
             0|off|OFF|false|FALSE) _pdqc=0 ;;

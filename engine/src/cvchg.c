@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * cvchg 内核辅助模块 —— 欧加系多机型多协议恒压充电（ko_abi=10）
+ * cvchg 内核辅助模块 —— 欧加系多机型多协议恒压充电（ko_abi=11）
  *
  * 七套运行期可逆机制（都在厂商驱动 oplus_chg_v2.ko 内，零硬编码偏移、零新增 GKI 符号、停用/卸载原子还原）：
  *
@@ -94,7 +94,7 @@ static void puc_restore_all(void);
 
 /* 单调递增 ABI 版本号：钩子/参数契约变更时递增，须与 src/rust/sys.rs EXPECTED_KO_ABI 一致，
  * 供守护进程在软重启/热升级后识别并自动 rmmod + insmod 替换驻留的旧版 cvchg.ko。 */
-#define CVCHG_KO_ABI 10
+#define CVCHG_KO_ABI 11
 
 static int ko_abi_get(char *buf, const struct kernel_param *kp)
 {

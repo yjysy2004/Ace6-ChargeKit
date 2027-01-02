@@ -17,7 +17,7 @@ use crate::device::{PlatformCaps, ProtoDisableMode};
 pub const MODULE_VERSION: &str = "v2.6.0-beta.1-ace6.1";
 /// Monotonic kernel module ABI version; must match `CVCHG_KO_ABI` in `src/cvchg.c`.
 /// Bumped whenever hooks/params change so soft-reboot/in-place upgrades hot-replace stale `cvchg.ko`.
-pub const EXPECTED_KO_ABI: i64 = 10;
+pub const EXPECTED_KO_ABI: i64 = 11;
 /// Hard 11V-bus current upper bound for UFCS(15) (`13700 mA`).
 pub const UFCS_CAP_MAX_LIMIT: i64 = 13700;
 /// Hard 11V-bus current upper bound for PPS(8) (`6000 mA`, decoupled from per-device profile defaults).

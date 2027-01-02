@@ -31,10 +31,14 @@ if 'pr_info' not in blk: raise SystemExit('FAIL: expected debug log only')
 PY
 grep -q 'charge_type=6|7|11|12' "$WATCH" || true
 grep -q '6|7|11|12' "$WATCH" || fail "watcher charge_type whitelist missing"
-grep -q 'case "$_model" in \*PLQ110\*' "$SVC" || fail "Ace 6 default gate missing"
+grep -q '" PLQ110 "' "$SVC" || fail "Ace 6 default gate missing"
 grep -q 'pdqc_27w' "$SVC" || fail "pdqc override marker missing"
 grep -qx 'id=cvchg' "$MOD" || fail "engine id must stay cvchg for ChargeKit gate"
 ! grep -q '^updateJson=' "$MOD" || fail "upstream updateJson must be removed"
+C_ABI=$(awk '/^#define[[:space:]]+CVCHG_KO_ABI[[:space:]]+/{print $3; exit}' "$C" | tr -d '\r[:space:]')
+R_ABI=$(awk '/pub const EXPECTED_KO_ABI/{gsub(/;/,"",$NF); print $NF; exit}' "$ROOT/engine/src/rust/sys.rs" | tr -d '\r[:space:]')
+[ -n "$C_ABI" ] && [ "$C_ABI" = "$R_ABI" ] || fail "ko_abi mismatch C=$C_ABI Rust=$R_ABI"
+[ "$C_ABI" -ge 11 ] || fail "our fork must bump ko_abi above upstream 10 (got $C_ABI)"
 
 echo "== finite-state model: PD/QC hook =="
 python3 - <<'PY'

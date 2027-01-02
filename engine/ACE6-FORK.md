@@ -1,6 +1,6 @@
 # Ace6 ChargeKit GPL 引擎（cvchg fork）
 
-本目录是 **[aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)** 最新预发布版 **`v2.6.0-beta.1`**（`versionCode=158`，`ko_abi=10`，上游提交 `4af2796`）的 GPL-2.0-only 整合 fork。
+本目录是 **[aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg)** 最新预发布版 **`v2.6.0-beta.1`**（`versionCode=158`，`ko_abi=11`，上游提交 `4af2796`）的 GPL-2.0-only 整合 fork。
 
 - 上游许可：GPL-2.0-only（见 `LICENSE`，Copyright (C) 2025-2026 aapplle；保留上游全部版权与许可声明）。
 - 本仓库自 2027-01-02 起整体按 **GPL-2.0-only** 发布；`engine/` 为独立的 GPL 引擎源码，ChargeKit 的 dtbo 模块与它可以分开安装、按门禁二选一。
