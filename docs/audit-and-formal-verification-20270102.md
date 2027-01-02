@@ -35,6 +35,8 @@
 
 ## 4. 内核与分区共存（下一步统合方向）
 
+**已实现（2027-01-02）**：全功能 ChargeKit 仅在 cvchg 真正运行（`/sys/module/cvchg` 或控制器锁）时让位；`installed` 但未运行（ko 未加载、控制器未启动）时回退 dtbo 路径（`engine-select` 门禁 377 项测试通过）。
+
 - 当前：GPL 引擎（cvchg fork）负责内核侧动态控制；ChargeKit dtbo 负责静态分区参数；全功能 ChargeKit 在检测到引擎时让位，避免双写 voter。
 - 下一阶段可按分工共存：
   1. dtbo 只保留静态/低风险项（例如 Ace 6 PD/QC 27W 的 `pd-iclmax/qc-iclmax/input-power-mw`，以及 `soc_smooth` 等非控制项）；

@@ -278,9 +278,13 @@ engine_select() {
     elif [ "$BL_STATE" != "unlocked" ]; then
         ENGINE=kernel
         ENGINE_REASON=bl-unknown
-    elif [ "$CVCHG_STATE" != "missing" ]; then
+    elif [ "$CVCHG_STATE" = "running" ] || \
+         { [ "$CVCHG_STATE" = "installed" ] && [ -e "${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg}/logs/.cvchg.lock" ]; }; then
         ENGINE=kernel
         ENGINE_REASON=cvchg-present
+    # dtbo 回退（2027-01-02）：cvchg 模块已安装但内核模块未加载、控制器也未运行
+    # （无 /sys/module/cvchg、无 logs/.cvchg.lock）时不让位，走分区路径；
+    # 一旦引擎真正运行，仍让位给内核，避免双写 voter。
     else
         ENGINE=dtbo
         ENGINE_REASON=bl-unlocked

@@ -176,13 +176,13 @@ expect_dtbo
 expect JAILBREAK 0
 expect BL_SOURCE cmdline
 
-# ---- 8. cvchg installed (bin/cvchg, bin/ko) -> kernel/cvchg-present ----
+# ---- 8. cvchg installed but not running -> dtbo fallback; with controller lock -> kernel ----
 reset_env
 cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
 : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
-run_engine "cvchg installed (bin/cvchg)"
-expect_kernel cvchg-present
+run_engine "cvchg installed but not running (bin/cvchg) -> dtbo fallback"
+expect_dtbo
 expect CVCHG_STATE installed
 expect KERNEL_ENGINE cvchg
 expect JAILBREAK 0
@@ -194,7 +194,16 @@ reset_env
 cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
 : > "$ACE6_CVCHG_MODULE_DIR/bin/ko"
-run_engine "cvchg installed (bin/ko)"
+run_engine "cvchg installed but not running (bin/ko) -> dtbo fallback"
+expect_dtbo
+expect CVCHG_STATE installed
+expect KERNEL_ENGINE cvchg
+# installed + controller lock -> engine actually running (userspace-only) -> yield
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_MODULE_DIR/logs/.cvchg.lock"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+run_engine "cvchg installed + controller lock -> kernel"
 expect_kernel cvchg-present
 expect CVCHG_STATE installed
 expect KERNEL_ENGINE cvchg

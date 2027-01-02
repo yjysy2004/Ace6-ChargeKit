@@ -1,3 +1,10 @@
+# v1.4.8-ace6.53（引擎未运行时 dtbo 回退）
+
+- 全功能 ChargeKit：cvchg `installed` 但未运行（无 sysfs、无控制器锁）→ 回退 dtbo；只有运行中才让位内核。engine 门禁 377 项通过。
+- obk v1.0.3 musl、ddrc 合并保持；三包同批；真机未验收。
+
+---
+
 # v1.4.6-ace6.51（合并 battery-kit v1.0.3 + 整体重编）
 
 - 合并 battery-kit v1.0.3：`obk` 静态构建、`common.rule` ddrc 改进（默认关）；PLQ110 规则不变。
