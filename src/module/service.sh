@@ -88,6 +88,18 @@ if [ "$ENGINE" != "dtbo" ]; then
             fi
         fi
     fi
+    # 完整包内置 GPL 引擎：由本服务拉起（不再依赖独立 cvchg 模块）。
+    _eng_dir="${ACE6_EMBEDDED_ENGINE_DIR:-$MODDIR/engine}"
+    if [ -x "$_eng_dir/bin/cvchg" ] && [ -f "$_eng_dir/service.sh" ]; then
+        log "引擎服务：启动内置 GPL 引擎（$_eng_dir，模式=${ENGINE_POLICY}）"
+        export ACE6_CHARGEKIT_DIR="$MODDIR"
+        export ACE6_EMBEDDED_ENGINE=1
+        export ACE6_EMBEDDED_ENGINE_DIR="$_eng_dir"
+        exec sh "$_eng_dir/service.sh"
+    fi
+    if [ "$KERNEL_ENGINE" = "cvchg" ]; then
+        log "引擎门禁：检测到 cvchg 但内置引擎缺失（$_eng_dir）；请重新刷入完整包，或安装独立纯引擎包"
+    fi
     exit 0
 fi
 engine_env > "$DATA/engine.env" 2>/dev/null || true

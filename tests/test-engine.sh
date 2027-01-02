@@ -32,6 +32,7 @@ export ACE6_CMDLINE_FILE="$T/cmdline"
 export ACE6_CVCHG_MODULE_DIR="$T/cvmod"
 export ACE6_CVCHG_SYSFS="$T/cvmod-sys"
 export ACE6_GETPROP="$T/bin/getprop"
+export ACE6_EMBEDDED_ENGINE_DIR="$T/no-embedded-engine"
 # 既有用例按默认 coexist 基线（有 cvchg 让位、无 cvchg 回 dtbo）；dtbo/纯引擎策略在文末单独覆盖。
 export ACE6_ENGINE_POLICY=coexist
 
@@ -673,6 +674,29 @@ cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_SYSFS"
 printf 'kernel\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file=kernel -> kernel"
 expect_kernel cvchg-present
+# ---- embedded engine (full unified package): engine/ inside ChargeKit module ----
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+EMB="$T/ck-mod/engine"; mkdir -p "$EMB/bin"; : > "$EMB/bin/cvchg"
+ACE6_EMBEDDED_ENGINE_DIR="$EMB" run_engine "embedded engine (coexist default) -> kernel"
+expect_kernel cvchg-present
+expect CVCHG_STATE installed
+expect KERNEL_ENGINE cvchg
+# embedded engine + external cvchg disabled -> embedded still counts
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"; : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"; : > "$ACE6_CVCHG_MODULE_DIR/disable"
+ACE6_EMBEDDED_ENGINE_DIR="$EMB" run_engine "embedded engine + external cvchg disabled -> kernel"
+expect_kernel cvchg-present
+expect CVCHG_STATE installed
+# embedded engine under policy=dtbo -> dtbo (engine yields by policy)
+ACE6_EMBEDDED_ENGINE_DIR="$EMB" ACE6_ENGINE_POLICY=dtbo run_engine "embedded engine + policy=dtbo -> dtbo"
+expect_dtbo
+expect CVCHG_STATE installed
+# no embedded, no external -> missing/dtbo
+rm -rf "$EMB"
+ACE6_ENGINE_POLICY=coexist run_engine "no engine anywhere -> dtbo"
+expect_dtbo
+expect CVCHG_STATE missing
+
 # policy file "engine" (helper writes engine) is accepted as pure engine
 reset_env
 cmdline 'androidboot.verifiedbootstate=orange'

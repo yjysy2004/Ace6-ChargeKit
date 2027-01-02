@@ -278,7 +278,9 @@ jobs:
           done
           ls -lh _ko_all
           ENGINE_RUST_BIN="$PWD/_ci_artifacts/cvchg-rust-bin/cvchg" ENGINE_KO_DIR="$PWD/_ko_all" bash build-engine.sh
-          ls -lh dist/Ace6-ChargeKit-Engine-*.zip
+          ENGINE_RUST_BIN="$PWD/_ci_artifacts/cvchg-rust-bin/cvchg" ENGINE_KO_DIR="$PWD/_ko_all" bash build.sh
+          bash build-lite.sh
+          ls -lh dist/Ace6-ChargeKit-Engine-*.zip dist/Ace6-ChargeKit-v*.zip dist/Ace6-ChargeKit-Lite-*.zip
           ENGINE_ZIP=$(ls dist/Ace6-ChargeKit-Engine-*.zip | grep -v -- '-source.zip' | head -1)
           test -n "$ENGINE_ZIP"
           unzip -p "$ENGINE_ZIP" module.prop | head -6
@@ -295,4 +297,12 @@ jobs:
             dist/Ace6-ChargeKit-Engine-*.sha256
             dist/Ace6-ChargeKit-Engine-*-source.zip
             dist/Ace6-ChargeKit-Engine-*-source.zip.sha256
+            dist/Ace6-ChargeKit-v*.zip
+            dist/Ace6-ChargeKit-v*.sha256
+            dist/Ace6-ChargeKit-v*-source.zip
+            dist/Ace6-ChargeKit-v*-source.zip.sha256
+            dist/Ace6-ChargeKit-Lite-*.zip
+            dist/Ace6-ChargeKit-Lite-*.sha256
+            dist/Ace6-ChargeKit-Lite-*-source.zip
+            dist/Ace6-ChargeKit-Lite-*-source.zip.sha256
           retention-days: 14

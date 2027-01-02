@@ -45,8 +45,11 @@ jobs:
       - name: GPL engine PD/QC 27W invariant checks
         run: sh tests/test-engine-pdqc.sh
 
-      - name: Build module zip
-        run: bash build.sh
+      - name: Unified package structure test (dummy engine binaries)
+        run: sh tests/test-unified-package.sh
+
+      - name: Build module zip (CI dev build, engine binaries supplied by engine-build.yml)
+        run: SKIP_ENGINE=1 bash build.sh
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4

@@ -18,6 +18,13 @@ export CONF="$MODDIR/cvchg.conf"
 # 引擎在启动阶段让位：不启动看守、不加载 ko/不控制节点。纯引擎（无 ChargeKit/未完成安装/被禁用）
 # 或其他策略（coexist/kernel/engine）时正常启动。
 _ck_dir="${ACE6_CHARGEKIT_DIR:-/data/adb/modules/ace6_charge_kit}"
+# 完整包已内置引擎时，独立 cvchg 模块不要再启动第二套（避免双引擎）。完整包内启动的实例
+# 会带 ACE6_EMBEDDED_ENGINE=1，不触发此让位。
+if [ "${ACE6_EMBEDDED_ENGINE:-0}" != "1" ] && [ -f "$_ck_dir/installed" ] && [ -x "$_ck_dir/engine/bin/cvchg" ]; then
+    mkdir -p "$LOG_DIR" 2>/dev/null
+    echo "[$(date '+%F %T')] engine: standalone module yields to ChargeKit embedded engine" >> "$LOG_DIR/engine-yield.log" 2>/dev/null
+    exit 0
+fi
 if [ -f "$_ck_dir/lib/env.sh" ] && [ -f "$_ck_dir/installed" ] && [ ! -f "$_ck_dir/disable" ] && [ ! -f "$_ck_dir/remove" ]; then
     _ck_pf="${ACE6_ENGINE_POLICY_FILE:-$_ck_dir/engine_policy}"
     _ck_pol="coexist"

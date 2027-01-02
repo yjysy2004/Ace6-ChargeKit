@@ -242,11 +242,21 @@ bl_detect() {
 cvchg_detect() {
     _ck_cv_sys="${ACE6_CVCHG_SYSFS:-/sys/module/cvchg}"
     _ck_cv_mod="${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg}"
+    _ck_root="${MODDIR:-/data/adb/modules/ace6_charge_kit}"
+    _ck_emb="${ACE6_EMBEDDED_ENGINE_DIR:-$_ck_root/engine}"
+    _ck_emb_has=0
+    if [ -e "$_ck_emb/bin/cvchg" ] || [ -e "$_ck_emb/bin/ko" ]; then
+        _ck_emb_has=1
+    fi
     if [ -e "$_ck_cv_sys" ]; then
         CVCHG_STATE=running
-    elif [ -e "$_ck_cv_mod/disable" ] || [ -e "$_ck_cv_mod/remove" ]; then
-        CVCHG_STATE=missing
     elif [ -e "$_ck_cv_mod/bin/cvchg" ] || [ -e "$_ck_cv_mod/bin/ko" ]; then
+        if [ -e "$_ck_cv_mod/disable" ] || [ -e "$_ck_cv_mod/remove" ]; then
+            if [ "$_ck_emb_has" = "1" ]; then CVCHG_STATE=installed; else CVCHG_STATE=missing; fi
+        else
+            CVCHG_STATE=installed
+        fi
+    elif [ "$_ck_emb_has" = "1" ]; then
         CVCHG_STATE=installed
     else
         CVCHG_STATE=missing

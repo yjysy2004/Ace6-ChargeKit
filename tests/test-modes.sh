@@ -30,6 +30,7 @@ mkdir -p "$T/cvchg/bin"; : > "$T/cvchg/bin/cvchg"
 export ACE6_CMDLINE_FILE="$T/unlocked" ACE6_GETPROP="$T/getprop" ACE6_CVCHG_MODULE_DIR="$T/cvchg" ACE6_CVCHG_SYSFS="$T/no-sys"
 export ACE6_VOTABLE_DIR="$T/vot" ACE6_OPLUS_CHG_DIR="$T/sys" OBK_LOG="$T/obk.log" DT_STATE="$T/dt.state"
 export ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" MODDIR="$PT"
+export ACE6_EMBEDDED_ENGINE_DIR="$T/no-embedded-engine"
 pass=0; fail=0
 ok(){ pass=$((pass+1)); }; bad(){ echo "FAIL: $*" >&2; fail=$((fail+1)); }
 expect_rc(){ label=$1 want=$2 got=$3; [ "$want" = "$got" ] && ok || bad "$label rc=$got want=$want"; }

@@ -89,6 +89,47 @@ preserve_runtime_data() {
             fi
         fi
     fi
+    # 内置 GPL 引擎数据（完整包 engine/；兼容从独立 cvchg 模块迁移）
+    ENG_OLD=""
+    if [ -f "$OLD_MODULE/engine/cvchg.conf" ]; then ENG_OLD="$OLD_MODULE/engine"
+    elif [ -f /data/adb/modules/cvchg/cvchg.conf ]; then ENG_OLD=/data/adb/modules/cvchg; fi
+    if [ -n "$ENG_OLD" ] && [ "$ENG_OLD" != "$MODPATH/engine" ]; then
+        mkdir -p "$MODPATH/engine/logs" 2>/dev/null
+        if [ -f "$ENG_OLD/cvchg.conf" ]; then
+            cp -f "$ENG_OLD/cvchg.conf" "$MODPATH/engine/cvchg.conf" 2>/dev/null && ui_print "  已保留引擎配置: cvchg.conf"
+        fi
+        if [ -f "$ENG_OLD/pdqc_27w" ]; then
+            cp -f "$ENG_OLD/pdqc_27w" "$MODPATH/engine/pdqc_27w" 2>/dev/null && ui_print "  已保留引擎 pdqc_27w 标记"
+        fi
+        if [ -f "$ENG_OLD/devicepolicy.orig.xml" ]; then
+            cp -f "$ENG_OLD/devicepolicy.orig.xml" "$MODPATH/engine/devicepolicy.orig.xml" 2>/dev/null || true
+        fi
+        if [ -d "$ENG_OLD/logs" ]; then
+            if cp -a "$ENG_OLD/logs/." "$MODPATH/engine/logs/" 2>/dev/null; then
+                ui_print "  已保留引擎历史日志与充电记录: engine/logs/"
+                rm -rf "$MODPATH/engine/logs/.cvchg.lock" \
+                       "$MODPATH/engine/logs/.service.lock" \
+                       "$MODPATH/engine/logs/.conf.lock" \
+                       "$MODPATH/engine/logs/.uv.lock" \
+                       "$MODPATH/engine/logs/.fcc.lock" \
+                       "$MODPATH/engine/logs"/.*.lock.stale.* 2>/dev/null
+                rm -f "$MODPATH/engine/logs/.ht_hold" \
+                      "$MODPATH/engine/logs/.thermal" \
+                      "$MODPATH/engine/logs/.state" \
+                      "$MODPATH/engine/logs/.shell_inject" \
+                      "$MODPATH/engine/logs/.wait.pid" \
+                      "$MODPATH/engine/logs/.shell_back_tz" \
+                      "$MODPATH/engine/logs/.device_model" \
+                      "$MODPATH/engine/logs/.soc_vendor" \
+                      "$MODPATH/engine/logs/.batt_num" 2>/dev/null
+            else
+                ui_print "  警告：引擎日志保留失败"
+            fi
+        fi
+    fi
+    if [ -d /data/adb/modules/cvchg ] && [ "$OLD_MODULE" != "/data/adb/modules/cvchg" ]; then
+        ui_print "  提示：检测到独立 cvchg 模块；完整包已内置引擎，请卸载旧 cvchg 模块，避免两套引擎"
+    fi
     # v1.1.24 默认关闭开屏/温控解限：一次性迁移（标记存在后不再重跑，见函数说明）
     migrate_legacy_defaults_once
     # 配置版本迁移（schema 2）：校验、损坏回退安全默认、标记幂等；记录迁移结果

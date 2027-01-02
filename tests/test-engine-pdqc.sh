@@ -55,6 +55,12 @@ grep -q '_ck_pol="coexist"' "$SVC" || fail "engine default policy must be coexis
 grep -q 'protocol-detect.sh' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist helper must use protocol detector"
 grep -q 'protocol-detect.sh' "$ROOT/src/module/service.sh" || fail "service must use protocol detector"
 grep -q 'undo_runtime_changes' "$ROOT/src/module/unthrottle/service.sh" || fail "engine takeover must undo runtime modifications"
+grep -q 'ACE6_EMBEDDED_ENGINE=1' "$ROOT/src/module/service.sh" || fail "full package must start embedded engine"
+grep -q 'ACE6_EMBEDDED_ENGINE_DIR' "$ROOT/src/module/lib/env.sh" || fail "embedded engine detection missing"
+grep -q 'engine/uninstall.sh' "$ROOT/src/module/uninstall.sh" || fail "uninstall must clean embedded engine"
+grep -q 'ACE6_EMBEDDED_ENGINE' "$SVC" || fail "standalone engine must yield to embedded"
+[ -f "$ROOT/src/module/post-fs-data.sh" ] || fail "root post-fs-data missing"
+grep -q 'engine/index.html' "$ROOT/src/module/webroot/index.html" || fail "engine UI link missing"
 grep -q 'batt faketemp off' "$ROOT/src/module/unthrottle/service.sh" || fail "undo faketemp missing"
 grep -q 'batt lockvotes off' "$ROOT/src/module/unthrottle/service.sh" || fail "undo lockvotes missing"
 grep -q 'batt proto "\$_p" on' "$ROOT/src/module/unthrottle/service.sh" || fail "undo proto missing"
@@ -253,6 +259,42 @@ rc, ran, yl = run()                     # no ChargeKit -> pure engine runs
 assert rc == 0 and ran and not yl, 'no ChargeKit: pure engine must run'
 print('engine yield behaviour: default coexist / dtbo yields / kernel/coexist run / BL locked / incomplete ChargeKit / no ChargeKit OK')
 PYTEST
+
+echo "== embedded engine: standalone yields, embedded runs =="
+python3 - "$SVC" "$ROOT/src/module/lib/env.sh" <<'PYEMB'
+import os, shutil, subprocess, sys, tempfile
+svc, envsh = sys.argv[1], sys.argv[2]
+root = tempfile.mkdtemp(prefix='eng-emb-')
+eng = os.path.join(root, 'eng'); os.makedirs(os.path.join(eng, 'bin'))
+os.makedirs(os.path.join(eng, 'logs'))
+runmark = os.path.join(root, 'ran')
+stub = os.path.join(eng, 'bin', 'cvchg')
+open(stub, 'w').write('#!/bin/sh\necho x >> "$RUNMARK"\nexit 0\n'); os.chmod(stub, 0o755)
+shutil.copy(svc, os.path.join(eng, 'service.sh'))
+ck = os.path.join(root, 'ck'); os.makedirs(os.path.join(ck, 'lib')); os.makedirs(os.path.join(ck, 'engine', 'bin'))
+shutil.copy(envsh, os.path.join(ck, 'lib', 'env.sh'))
+open(os.path.join(ck, 'installed'), 'w').close()
+open(os.path.join(ck, 'engine', 'bin', 'cvchg'), 'w').write('#!/bin/sh\nexit 0\n'); os.chmod(os.path.join(ck, 'engine', 'bin', 'cvchg'), 0o755)
+gp = os.path.join(root, 'getprop'); open(gp, 'w').write('#!/bin/sh\nexit 0\n'); os.chmod(gp, 0o755)
+cmd = os.path.join(root, 'cmd'); open(cmd, 'w').write('androidboot.verifiedbootstate=orange androidboot.flash.locked=0\n')
+def run(embedded):
+    for f in (runmark,):
+        try: os.unlink(f)
+        except FileNotFoundError: pass
+    yp = os.path.join(eng, 'logs', 'engine-yield.log')
+    try: os.unlink(yp)
+    except FileNotFoundError: pass
+    e = dict(os.environ, MODDIR=eng, ACE6_CHARGEKIT_DIR=ck, ACE6_GETPROP=gp, ACE6_CMDLINE_FILE=cmd,
+             ACE6_CVCHG_MODULE_DIR=os.path.join(root, 'cvchg'), ACE6_CVCHG_SYSFS=os.path.join(root, 'sys'), RUNMARK=runmark)
+    if embedded: e['ACE6_EMBEDDED_ENGINE'] = '1'
+    r = subprocess.run(['sh', os.path.join(eng, 'service.sh')], env=e, capture_output=True, text=True, timeout=20)
+    return r.returncode, os.path.exists(runmark), os.path.exists(yp)
+rc, ran, yl = run(False)
+assert rc == 0 and not ran and yl, 'standalone engine must yield when embedded engine present'
+rc, ran, yl = run(True)
+assert rc == 0 and ran and not yl, 'embedded engine must run (ACE6_EMBEDDED_ENGINE=1)'
+print('embedded engine: standalone yields, embedded runs OK')
+PYEMB
 
 echo "== protocol detector =="
 python3 - "$ROOT/src/module/bin/protocol-detect.sh" <<'PYPROTO'

@@ -65,3 +65,9 @@
 - P1-5 形式化模型：**已修**，模型默认快照为 HEAD、61 checks / 0 counterexample；内嵌模型改为三模式并含 Lite 拒绝 cvchg。
 - P2-2：`reset_env` 清理 `logs/`；`test-lite.sh` 加入 CI 与 `acceptance-sim.yml`；P2-3：`obk-musl.yml` 固定上游 commit `5caa46b3193937c75fe63d57421aca2149229b54`；P2-4 文档已按三模式更新。
 - 修复的额外缺陷：`engine_policy` 文件写 `engine` 时 `engine_policy_read` 未识别（回退 coexist）；`undo_runtime_changes` 中 `$_O` 带空格被引号包成单命令导致撤销不执行——均已修并测试。
+
+## 7. 完整版统一包（v1.5.0-ace6.63）
+
+- 完整版 ZIP 已内置 GPL 引擎（`engine/` 子目录：Rust `cvchg`、5 KMI `ko`、`pdqc-watch.sh`、曲线/温控/诊断 WebUI），不再是「dtbo 完整版 + 另装 cvchg」两包。见 `docs/unified-full-package-20270102.md`。
+- `env.sh` 识别内置引擎（`<模块>/engine/bin/cvchg`）与独立 cvchg 模块；ChargeKit 侧 `service.sh` 按模式写静态规则后拉起内置引擎；`uninstall.sh`/`post-fs-data.sh` 接入引擎清理；独立 cvchg 服务检测到内置引擎时让位。
+- 新增 `tests/test-unified-package.sh`（占位引擎二进制验证 ZIP 结构、UI 入口、转发脚本、清理钩子与缺引擎失败）；`engine-build.yml` 产出完整版+Lite+独立引擎三套 ZIP。

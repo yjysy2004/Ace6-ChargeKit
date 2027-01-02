@@ -6,6 +6,10 @@ MODDIR=${0%/*}
 # 原厂快照、救砖备份和用户运行时配置备份 /data/obk/unthrottle-config.conf 特意保留，重装时还要用到。
 # 先撤销 unthrottle 的运行时强制（只释放本模块确认拥有的 voter；不动 DTBO）。
 [ -f "$MODDIR/unthrottle/uninstall.sh" ] && sh "$MODDIR/unthrottle/uninstall.sh" 2>/dev/null
+# 内置 GPL 引擎：停服务、卸载 ko、恢复节点（engine/uninstall.sh 自行定位 engine 目录）。
+if [ -f "$MODDIR/engine/uninstall.sh" ]; then
+    sh "$MODDIR/engine/uninstall.sh" 2>/dev/null || true
+fi
 
 # 卸载前明确提示 DTBO 残留风险（不自动还原，保留原厂快照/救砖备份/用户配置）
 echo "Ace6 ChargeKit: DTBO 是分区级修改，卸载模块不会自动还原 DTBO；请先在 WebUI 点「还原为原厂」，或用 obk-restore.zip / fastboot 恢复。原厂快照、救砖备份和 /data/obk/unthrottle-config.conf 已保留。"
