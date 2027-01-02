@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.4.12-ace6.57`（三模式：纯引擎/纯 dtbo/默认 coexist 引擎+dtbo；协议识别 + 自动写必要静态项；obk v1.0.3 musl；真机未验证）
+- 版本：`v1.4.13-ace6.58`（三模式 + 默认 coexist；新增 engine-policy.sh 智能模式助手；obk v1.0.3 musl；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.12-ace6.57（全功能）与 v1.4.12-lite-ace6.57（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.13-ace6.58（全功能）与 v1.4.13-lite-ace6.58（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -315,6 +315,7 @@ BL_SOURCE=cmdline
 - `kernel` / `engine`（纯引擎）：只要 cvchg 模块在（installed/running）就让位给引擎，ChargeKit 不写 dtbo；未装 cvchg 也保持内核模式并提示安装，不偷偷退回 dtbo。若之前写过 dtbo，启动时会自动尝试还原为原厂（当前 boot 仍用旧 DT，需重启；失败会写日志提示）。
 - `coexist`（默认，引擎 + dtbo）：引擎照常运行；分区只允许写 PD/QC 27W 最小静态规则（`src/module/profiles_coexist/PLQ110_E.rule`，不写 UFCS/PPS/温控/深放）。启动时自动检测协议并在需要时写入必要静态项（重启生效）；也可手动 `sh /data/adb/modules/ace6_charge_kit/bin/coexist-apply.sh apply`（`revert` 还原、`status` 查看）；WebUI 在此模式下允许“还原为原厂 dtbo”。需要 BL 已解锁、非越狱。
 - 协议识别：`bin/protocol-detect.sh` 读 `/proc/oplus-votable` 与 `/sys/class/oplus_chg`，输出 `wired/pdqc/ufcs/pps/svooc/recommend`；coexist 只在检测到有线基础（WIRED_ICL/电池节点）时写 PD/QC 静态项；动态协议是否启用由引擎按实际协议/设备树自动决定。
+- 模式助手：`sh /data/adb/modules/ace6_charge_kit/bin/engine-policy.sh status|auto|set <dtbo|engine|kernel|coexist>`。`auto` 按 cvchg 是否存在 + 协议识别 recommend 选模式（无 cvchg→dtbo；有 cvchg 且检测到 UFCS/PPS/SVOOC→coexist；有 cvchg 但仅有线基础→dtbo；无有线基础→engine），写入后重启生效；当前不会在开机时自动改用户的策略文件。
 - BL 锁定/越狱时仍由内核引擎接管（ChargeKit 无写权限），Lite 检测 cvchg 即拒绝/停用。想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
 - 临时 root（SukiSU LKM 活载）没有开机自启，这个不在本模块处理范围（暂不处理）；临时 root 下本模块只安装、不写 dtbo、不投票。
 - **属性伪装（oh_my_keymint 等）不再误判**：只 resetprop `ro.boot.verifiedbootstate` / `ro.boot.flash.locked` 成 green/1，而 `/proc/cmdline` 仍是 `oplusboot.verifiedbootstate=orange` 时，判 `unlocked` + `PROPS_SPOOFED=1`，继续走 dtbo；只有 cmdline 明确 green/锁定证据才判 `locked`（内核引擎模式）。`vendor.boot.verifiedbootstate` 不参与判定。

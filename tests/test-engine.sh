@@ -705,5 +705,23 @@ mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
 ACE6_ENGINE_POLICY=coexist run_engine "policy=coexist + cvchg installed -> kernel"
 expect_kernel cvchg-present
 
+# ---- engine-policy helper: auto recommendation / set / status ----
+PT="$T/policy-mod"; mkdir -p "$PT/lib" "$PT/bin" "$T/proto-vot"
+cp "$MOD/lib/env.sh" "$PT/lib/env.sh"
+cp "$MOD/bin/protocol-detect.sh" "$MOD/bin/engine-policy.sh" "$PT/bin/"
+: > "$T/proto-vot/WIRED_ICL"
+ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" CVCHG_STATE=missing MODDIR="$PT" sh "$PT/bin/engine-policy.sh" status 2>/dev/null | grep -q 'recommend=dtbo' && ok || bad "policy helper: no cvchg -> recommend dtbo"
+rm -rf "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_SYSFS"; mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"; : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+: > "$T/proto-vot/UFCS_CURR"
+ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" ACE6_CVCHG_MODULE_DIR="$ACE6_CVCHG_MODULE_DIR" ACE6_CVCHG_SYSFS="$ACE6_CVCHG_SYSFS" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" auto >/dev/null 2>&1
+[ "$(cat "$PT/engine_policy" 2>/dev/null)" = "coexist" ] && ok || bad "policy helper auto with cvchg+ufcs should write coexist"
+ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" set kernel >/dev/null 2>&1
+[ "$(cat "$PT/engine_policy" 2>/dev/null)" = "engine" ] && ok || bad "policy helper set kernel should write engine"
+ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" set bad >/dev/null 2>&1 && bad "policy helper accepted bad mode" || ok
+# no cvchg + auto -> dtbo
+rm -rf "$ACE6_CVCHG_MODULE_DIR/bin"
+ACE6_ENGINE_POLICY_FILE="$PT/engine_policy" ACE6_VOTABLE_DIR="$T/proto-vot" ACE6_OPLUS_CHG_DIR="$T/proto-sys" ACE6_CVCHG_MODULE_DIR="$ACE6_CVCHG_MODULE_DIR" ACE6_CVCHG_SYSFS="$ACE6_CVCHG_SYSFS" MODDIR="$PT" sh "$PT/bin/engine-policy.sh" auto >/dev/null 2>&1
+[ "$(cat "$PT/engine_policy" 2>/dev/null)" = "dtbo" ] && ok || bad "policy helper auto without cvchg should write dtbo"
+
 echo "engine gate host simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

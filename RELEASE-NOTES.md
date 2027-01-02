@@ -1,3 +1,9 @@
+# v1.4.13-ace6.58（engine-policy 智能模式助手）
+
+- 新增 engine-policy.sh status/auto/set；按协议识别与 cvchg 状态推荐/切换模式；默认 coexist。三包重编；真机未验收。
+
+---
+
 # v1.4.12-ace6.57（三模式 + 默认 coexist + 协议识别）
 
 - 纯引擎/纯 dtbo/引擎+dtbo 三模式；默认 coexist；协议识别脚本；coexist 自动写必要静态项；纯引擎未装 cvchg 保持内核模式。三包重编；真机未验收。
