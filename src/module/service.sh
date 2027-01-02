@@ -11,6 +11,7 @@
 MODDIR=${0%/*}
 OBK="$MODDIR/bin/obk"
 PROF="$MODDIR/profiles"
+PROF_CO="$MODDIR/profiles_coexist"
 DATA=/data/obk
 LOG="$DATA/service.log"
 
@@ -53,7 +54,23 @@ if [ "$ENGINE" != "dtbo" ]; then
     else
         log "引擎门禁：原因=$(engine_reason_cn)，内核引擎=cvchg 缺失（未检测到）；本模块不写 dtbo、不启动 unthrottle/守护，跳过服务；请先安装 cvchg"
     fi
-    # 内核优先且本模块此前写过 dtbo：引擎会读 DT 里的 UFCS/PPS 上限，静态规则可能变成它的 cap。
+    # 默认 coexist（引擎 + dtbo）：引擎在跑时自动补最小静态项（PD/QC 27W），只写必要、不碰 UFCS/PPS/温控/深放。
+    # 已写入则跳过；当前 boot 仍用旧 DT，需重启后内核才看到新值。失败只记日志，不阻塞引擎。
+    if [ "$ENGINE_POLICY" = "coexist" ] && [ "$KERNEL_ENGINE" = "cvchg" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ] && [ -d "$PROF_CO" ]; then
+        if sh "$MODDIR/bin/protocol-detect.sh" 2>/dev/null | grep -q 'wired=1'; then
+            if ! "$OBK" --profiles "$PROF_CO" --root "$DATA" --device PLQ110_E prof list 2>/dev/null | grep -q '已写入 dtbo'; then
+                log "coexist：尝试写入必要静态项（仅 PD/QC 27W）"
+                if "$OBK" --profiles "$PROF_CO" --root "$DATA" --device PLQ110_E prof apply >>"$LOG" 2>&1; then
+                    log "coexist：PD/QC 27W 静态项已写入；重启后生效（当前 boot 仍用旧 DT）"
+                else
+                    log "coexist：静态项写入失败（可能缺快照/节点不匹配）；可用 bin/coexist-apply.sh 手动处理"
+                fi
+            fi
+        else
+            log "coexist：协议识别未发现 WIRED_ICL/PD-QC，跳过静态项"
+        fi
+    fi
+    # 纯引擎（kernel）且本模块此前写过 dtbo：引擎会读 DT 里的 UFCS/PPS 上限，静态规则可能变成它的 cap。
     # 自动把 dtbo 还原为原厂（当前 boot 仍用旧 DT，需重启才让内核看到原厂值）；失败则提示手动还原。
     if [ "$ENGINE_REASON" = "cvchg-present" ] && [ "$ENGINE_POLICY" = "kernel" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ]; then
         if "$OBK" --profiles "$PROF" --root "$DATA" prof list 2>/dev/null | grep -q '已写入 dtbo'; then

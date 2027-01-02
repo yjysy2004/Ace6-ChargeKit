@@ -1,3 +1,9 @@
+# v1.4.12-ace6.57（三模式 + 默认 coexist + 协议识别）
+
+- 纯引擎/纯 dtbo/引擎+dtbo 三模式；默认 coexist；协议识别脚本；coexist 自动写必要静态项；纯引擎未装 cvchg 保持内核模式。三包重编；真机未验收。
+
+---
+
 # v1.4.11-ace6.56（coexist 可用）
 
 - engine_policy=coexist：引擎动态 + 最小 dtbo 规则（仅 PD/QC 27W）+ coexist-apply.sh；kernel 模式自动还原不误伤 coexist。三包重编；真机未验收。

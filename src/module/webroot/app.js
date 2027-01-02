@@ -604,6 +604,7 @@ const ENGINE_KEYS = [
   'PROPS_SPOOFED', 'BL_SOURCE', 'ENGINE_POLICY',
 ];
 const ENGINE_REASON_ZH = {
+  'engine-missing': '纯引擎模式（未检测到 cvchg）',
   'bl-unlocked': 'BL 已解锁',
   'jailbreak': '越狱/临时 root',
   'bl-locked': 'BL 锁定/假回锁',

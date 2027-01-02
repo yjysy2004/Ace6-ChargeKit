@@ -32,8 +32,8 @@ export ACE6_CMDLINE_FILE="$T/cmdline"
 export ACE6_CVCHG_MODULE_DIR="$T/cvmod"
 export ACE6_CVCHG_SYSFS="$T/cvmod-sys"
 export ACE6_GETPROP="$T/bin/getprop"
-# 既有用例按“内核优先”基线；dtbo 默认策略在文末单独覆盖。
-export ACE6_ENGINE_POLICY=kernel
+# 既有用例按默认 coexist 基线（有 cvchg 让位、无 cvchg 回 dtbo）；dtbo/纯引擎策略在文末单独覆盖。
+export ACE6_ENGINE_POLICY=coexist
 
 props() { : > "$FAKE_PROPS"; for kv in "$@"; do printf '%s\n' "$kv" >> "$FAKE_PROPS"; done; }
 cmdline() { : > "$ACE6_CMDLINE_FILE"; printf '%s\n' "$*" >> "$ACE6_CMDLINE_FILE"; }
@@ -673,9 +673,30 @@ cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_SYSFS"
 printf 'kernel\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file=kernel -> kernel"
 expect_kernel cvchg-present
-# invalid value defaults to dtbo
-printf 'bogus\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file bogus -> dtbo"
+# invalid value defaults to coexist: no cvchg -> dtbo; cvchg running -> kernel
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+printf 'bogus\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file bogus + no cvchg -> dtbo"
 expect_dtbo
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_SYSFS"
+ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file bogus + cvchg running -> kernel"
+expect_kernel cvchg-present
+# pure engine policy: no cvchg still stays kernel (does not fall back to dtbo)
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+ACE6_ENGINE_POLICY=kernel run_engine "pure engine policy + no cvchg -> kernel/engine-missing"
+expect ENGINE kernel
+expect ENGINE_REASON engine-missing
+expect KERNEL_ENGINE missing
+expect DTBO_WRITE_ALLOWED 0
+# alias engine same as kernel
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+ACE6_ENGINE_POLICY=engine run_engine "pure engine alias + no cvchg -> kernel"
+expect ENGINE kernel
+expect ENGINE_REASON engine-missing
 # policy=coexist: 引擎在（installed）即让位，dtbo 静态项由 coexist-apply.sh 负责
 reset_env
 cmdline 'androidboot.verifiedbootstate=orange'

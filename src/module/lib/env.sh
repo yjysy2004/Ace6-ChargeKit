@@ -254,12 +254,14 @@ cvchg_detect() {
 }
 
 # 策略开关：/data/adb/modules/ace6_charge_kit/engine_policy
-#   dtbo（默认）分区优先：全功能走 dtbo；引擎 service 启动时检测到本策略会自行让位。
-#   kernel       内核优先：检测到 cvchg 模块（installed/running）就让位给引擎，ChargeKit 不写 dtbo。
-#   coexist      预留：当前等同 kernel（真正“dtbo 静态项 + 内核动态项”共存见 docs）。
+#   dtbo（纯 dtbo）  分区优先：全功能走 dtbo；引擎 service 启动时检测到本策略会自行让位。
+#   engine（纯引擎） 引擎优先：ChargeKit 不写 dtbo；cvchg 模块在（installed/running）就让位；
+#                    未装 cvchg 时保持内核模式并提示安装，不偷偷退回 dtbo。别名 kernel。
+#   coexist（默认）  引擎 + dtbo：引擎动态协议 + 分区只写必要静态项（PD/QC 27W 等）。
+#                    未检测到 cvchg 时自动退回纯 dtbo，保证没有引擎也能用。
 # 可用 ACE6_ENGINE_POLICY 或 ACE6_ENGINE_POLICY_FILE 覆盖（测试/临时）。
 engine_policy_read() {
-    _ep=dtbo
+    _ep=coexist
     if [ -n "${ACE6_ENGINE_POLICY:-}" ]; then
         _ep="$ACE6_ENGINE_POLICY"
     else
@@ -269,7 +271,12 @@ engine_policy_read() {
             case "$_v" in dtbo|kernel|coexist) _ep="$_v" ;; esac
         fi
     fi
-    case "$_ep" in dtbo|kernel|coexist) ;; *) _ep=dtbo ;; esac
+    case "$_ep" in
+        dtbo) ;;
+        kernel|engine) _ep=kernel ;;
+        coexist|engine+dtbo|both) _ep=coexist ;;
+        *) _ep=coexist ;;
+    esac
     echo "$_ep"
 }
 
@@ -300,17 +307,26 @@ engine_select() {
         ENGINE=kernel
         ENGINE_REASON=bl-unknown
     elif [ "$ENGINE_POLICY" = "dtbo" ]; then
-        # 分区优先（默认）：即使 cvchg 运行也走 dtbo；引擎 service 会读到本策略并让位。
-        # 若引擎不按策略让位（旧版/被篡改），属于部署异常，详见 docs。
+        # 纯 dtbo：即使 cvchg 运行也走 dtbo；引擎 service 读到该策略会自行让位。
         ENGINE=dtbo
         ENGINE_REASON=bl-unlocked
-    elif [ "$CVCHG_STATE" != "missing" ]; then
-        # 内核优先/共存：只要 cvchg 模块在（即使尚未启动）就让位，避免竞态先写 dtbo。
-        ENGINE=kernel
-        ENGINE_REASON=cvchg-present
+    elif [ "$ENGINE_POLICY" = "coexist" ]; then
+        # 默认 引擎+dtbo：有 cvchg 就让位给引擎（静态项由 coexist 规则补）；没有引擎则退回纯 dtbo。
+        if [ "$CVCHG_STATE" != "missing" ]; then
+            ENGINE=kernel
+            ENGINE_REASON=cvchg-present
+        else
+            ENGINE=dtbo
+            ENGINE_REASON=bl-unlocked
+        fi
     else
-        ENGINE=dtbo
-        ENGINE_REASON=bl-unlocked
+        # 纯引擎（kernel/engine）：不论是否检测到 cvchg 都保持内核模式，不写 dtbo。
+        ENGINE=kernel
+        if [ "$CVCHG_STATE" != "missing" ]; then
+            ENGINE_REASON=cvchg-present
+        else
+            ENGINE_REASON=engine-missing
+        fi
     fi
     if [ "$ENGINE" = "dtbo" ]; then
         DTBO_WRITE_ALLOWED=1
@@ -328,6 +344,7 @@ engine_reason_cn() {
         bl-unknown) echo "BL 状态未知" ;;
         jailbreak) echo "越狱临时 root（LKM late-load）" ;;
         cvchg-present) echo "检测到 cvchg（内核引擎）" ;;
+        engine-missing) echo "纯引擎模式（未检测到 cvchg）" ;;
         *) echo "未识别的引擎原因" ;;
     esac
 }

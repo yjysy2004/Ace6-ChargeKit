@@ -52,6 +52,10 @@ grep -q 'echos' "$ROOT/src/module/bin/coexist-apply.sh" 2>/dev/null || true
 grep -q 'pdqc_27w' "$ROOT/src/module/profiles_coexist/PLQ110_E.rule" || fail "coexist static rule missing"
 grep -q 'coexist-apply.sh' "$ROOT/README.md" || fail "coexist helper not documented"
 grep -q 'yield to ChargeKit dtbo' "$SVC" || fail "engine service yield missing"
+grep -q '_ck_pol="coexist"' "$SVC" || fail "engine default policy must be coexist"
+grep -q 'protocol-detect.sh' "$ROOT/src/module/bin/coexist-apply.sh" || fail "coexist helper must use protocol detector"
+grep -q 'protocol-detect.sh' "$ROOT/src/module/service.sh" || fail "service must use protocol detector"
+grep -q 'profiles_coexist' "$ROOT/src/module/service.sh" || fail "coexist auto-apply missing"
 grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
 grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"
 grep -q 'cvchg-present' "$ROOT/src/lite/customize.sh" || fail "Lite installer must reject cvchg"
@@ -171,19 +175,35 @@ def run(policy=None, locked=False, noc=False):
              ACE6_CVCHG_MODULE_DIR=os.path.join(root, 'cvchg'), ACE6_CVCHG_SYSFS=os.path.join(root, 'cvchg-sys'), RUNMARK=runmark)
     r = subprocess.run(['sh', os.path.join(eng, 'service.sh')], env=e, capture_output=True, text=True, timeout=20)
     return r.returncode, os.path.exists(runmark), os.path.exists(ypath)
-rc, ran, yl = run()                     # default policy=dtbo, unlocked -> yield
-assert rc == 0 and not ran and yl, 'default dtbo policy: engine must yield'
-rc, ran, yl = run(policy='kernel')      # kernel policy -> engine runs
+rc, ran, yl = run()                     # default policy=coexist -> engine runs (dtbo only static PD/QC)
+assert rc == 0 and ran and not yl, 'default coexist policy: engine must run'
+rc, ran, yl = run(policy='dtbo')        # pure dtbo policy -> engine yields
+assert rc == 0 and not ran and yl, 'dtbo policy: engine must yield'
+rc, ran, yl = run(policy='kernel')      # pure engine policy -> engine runs
 assert rc == 0 and ran and not yl, 'kernel policy: engine must run'
-rc, ran, yl = run(policy='coexist')     # coexist -> engine runs; dtbo only static PD/QC via helper
+rc, ran, yl = run(policy='coexist')     # coexist -> engine runs
 assert rc == 0 and ran and not yl, 'coexist policy: engine must run'
 rc, ran, yl = run(locked=True)          # BL locked -> ChargeKit cannot dtbo -> engine runs
 assert rc == 0 and ran and not yl, 'BL locked: engine must run'
 shutil.rmtree(os.path.join(ck, 'lib'))
 rc, ran, yl = run()                     # no ChargeKit -> pure engine runs
 assert rc == 0 and ran and not yl, 'no ChargeKit: pure engine must run'
-print('engine yield behaviour: default dtbo / kernel policy / BL locked / no ChargeKit OK')
+print('engine yield behaviour: default coexist / dtbo yields / kernel/coexist run / BL locked / no ChargeKit OK')
 PYTEST
+
+echo "== protocol detector =="
+python3 - "$ROOT/src/module/bin/protocol-detect.sh" <<'PYPROTO'
+import os, subprocess, sys, tempfile
+det=sys.argv[1]; t=tempfile.mkdtemp(prefix='proto-')
+vot=os.path.join(t,'vot'); os.makedirs(vot); open(os.path.join(vot,'WIRED_ICL'),'w').close(); open(os.path.join(vot,'UFCS_CURR'),'w').close()
+env=dict(os.environ, ACE6_VOTABLE_DIR=vot, ACE6_OPLUS_CHG_DIR=os.path.join(t,'sys'))
+out=subprocess.run(['sh',det],env=env,capture_output=True,text=True).stdout.strip()
+assert 'wired=1 pdqc=1 ufcs=1 pps=0 svooc=0 recommend=coexist' in out, out
+os.unlink(os.path.join(vot,'UFCS_CURR'))
+out=subprocess.run(['sh',det],env=env,capture_output=True,text=True).stdout.strip()
+assert 'recommend=dtbo' in out, out
+print('protocol detector: wired/ufcs/pps/svooc + recommendation OK')
+PYPROTO
 
 echo "== finite-state model: watcher =="
 python3 - <<'PY'
@@ -204,21 +224,26 @@ PY
 echo "== finite-state model: engine selection (full vs Lite) =="
 python3 - <<'PY'
 bad=[]
-for policy in ('dtbo','kernel','coexist'):
+for policy in ('dtbo','kernel','engine','coexist'):
     for bl in ('unlocked','locked','unknown'):
         for jb in (0,1):
             for cv in (0,1):
-                # ChargeKit full engine_select (2027-01-02 policy switch)
+                # ChargeKit full engine_select (2027-01-02 3-mode policy switch)
                 if jb: eng,reason='kernel','jailbreak'
                 elif bl=='locked': eng,reason='kernel','bl-locked'
                 elif bl!='unlocked': eng,reason='kernel','bl-unknown'
                 elif policy=='dtbo': eng,reason='dtbo','bl-unlocked'
-                elif cv: eng,reason='kernel','cvchg-present'
-                else: eng,reason='dtbo','bl-unlocked'
+                elif policy=='coexist':
+                    if cv: eng,reason='kernel','cvchg-present'
+                    else: eng,reason='dtbo','bl-unlocked'
+                else:  # pure engine (kernel/engine)
+                    if cv: eng,reason='kernel','cvchg-present'
+                    else: eng,reason='kernel','engine-missing'
                 allow = eng=='dtbo'
                 if allow and (bl!='unlocked' or jb): bad.append(('full wrote dtbo in BL/jb blocked state',policy,bl,jb,cv))
-                if policy=='kernel' and cv and eng!='kernel': bad.append(('kernel policy did not yield',bl,jb,cv))
-                if policy=='dtbo' and not jb and bl=='unlocked' and eng!='dtbo': bad.append(('dtbo policy not dtbo',bl,jb,cv))
+                if policy in ('kernel','engine') and bl=='unlocked' and not jb and eng!='kernel': bad.append(('pure engine policy did not yield',policy,bl,jb,cv))
+                if policy=='dtbo' and bl=='unlocked' and not jb and eng!='dtbo': bad.append(('dtbo policy not dtbo',bl,jb,cv))
+                if policy=='coexist' and bl=='unlocked' and not jb and cv and eng!='kernel': bad.append(('coexist with cvchg not yield',bl,jb,cv))
                 # Lite install gate: BL unlocked + no jailbreak + cvchg absent (2027-01-02 detection)
                 lite_install = (bl=='unlocked' and not jb and not cv)
                 if lite_install and (bl!='unlocked' or jb or cv): bad.append(('lite installed blocked',bl,jb,cv))

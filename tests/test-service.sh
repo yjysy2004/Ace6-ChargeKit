@@ -207,7 +207,7 @@ echo 30000 > "$SYS/class/thermal/thermal_zone2/temp"
 printf '0\n' > "$VT/PPS_CURR/force_active"; printf '100\n' > "$VT/PPS_CURR/force_val"
 printf '0\n' > "$VT/COOL_DOWN/force_active"; printf '100\n' > "$VT/COOL_DOWN/force_val"
 echo running > "$MOCK_HORAE"; : > "$MOCK_START_OK"
-ACE6_ENGINE_POLICY=kernel ACE6_ENGINE_RECHECK_SEC=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1 &
+ACE6_ENGINE_POLICY=coexist ACE6_ENGINE_RECHECK_SEC=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1 &
 p4=$!
 wait_for '[ -f "$STATE_DIR/runtime.lock/pid" ]' 20 && ok || bad "runtime switch: no lock"
 wait_for '[ "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" = 1 ]' 30 && ok || bad "runtime switch: PPS not claimed"

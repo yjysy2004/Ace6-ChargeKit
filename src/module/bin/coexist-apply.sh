@@ -9,6 +9,13 @@ DATA=/data/obk
 [ -x "$OBK" ] || { echo "coexist: obk 不存在"; exit 1; }
 . "$MODDIR/lib/env.sh"
 engine_select
+if [ -x "$MODDIR/bin/protocol-detect.sh" ]; then
+    _proto="$("$MODDIR/bin/protocol-detect.sh" 2>/dev/null)"
+    echo "coexist: 协议识别 ${_proto:-unknown}"
+    case "$_proto" in *'wired=0'*)
+        echo "coexist: 未检测到有线基础（WIRED_ICL/电池节点），跳过静态项"; exit 4 ;;
+    esac
+fi
 if [ "$ENGINE_POLICY" != "coexist" ]; then
     echo "coexist: 当前 engine_policy=${ENGINE_POLICY:-unknown}，请先设为 coexist 并重启"
     exit 2

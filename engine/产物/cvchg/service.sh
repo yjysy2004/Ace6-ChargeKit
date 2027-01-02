@@ -20,10 +20,10 @@ export CONF="$MODDIR/cvchg.conf"
 _ck_dir="${ACE6_CHARGEKIT_DIR:-/data/adb/modules/ace6_charge_kit}"
 if [ -f "$_ck_dir/lib/env.sh" ] && [ ! -f "$_ck_dir/disable" ] && [ ! -f "$_ck_dir/remove" ]; then
     _ck_pf="${ACE6_ENGINE_POLICY_FILE:-$_ck_dir/engine_policy}"
-    _ck_pol="dtbo"
+    _ck_pol="coexist"
     if [ -f "$_ck_pf" ]; then
         _ck_v="$(head -n 1 "$_ck_pf" 2>/dev/null | tr -d '[:space:]')"
-        case "$_ck_v" in dtbo|kernel|coexist) _ck_pol="$_ck_v" ;; esac
+        case "$_ck_v" in dtbo|kernel|engine|coexist|engine+dtbo) _ck_pol="$_ck_v" ;; esac
     fi
     if [ "$_ck_pol" = "dtbo" ]; then
         if ( ACE6_ENGINE_POLICY=dtbo; . "$_ck_dir/lib/env.sh"; engine_select >/dev/null 2>&1; [ "$ENGINE" = "dtbo" ] ); then
