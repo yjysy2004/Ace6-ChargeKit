@@ -13,6 +13,27 @@ export MODDIR
 export LOG_DIR="$MODDIR/logs"
 export CONF="$MODDIR/cvchg.conf"
 
+# 与 Ace6 ChargeKit 的策略协同（2027-01-02）：
+# ChargeKit 默认 engine_policy=dtbo（分区优先）；此时若 ChargeKit 可用 dtbo（BL 已解锁、非越狱），
+# 引擎在启动阶段让位：不启动看守、不加载 ko/不控制节点。纯引擎（无 ChargeKit/被禁用）或
+# ChargeKit 处于 kernel 优先（jailbreak/BL 锁定/policy=kernel|coexist）时正常启动。
+_ck_dir="${ACE6_CHARGEKIT_DIR:-/data/adb/modules/ace6_charge_kit}"
+if [ -f "$_ck_dir/lib/env.sh" ] && [ ! -f "$_ck_dir/disable" ] && [ ! -f "$_ck_dir/remove" ]; then
+    _ck_pf="${ACE6_ENGINE_POLICY_FILE:-$_ck_dir/engine_policy}"
+    _ck_pol="dtbo"
+    if [ -f "$_ck_pf" ]; then
+        _ck_v="$(head -n 1 "$_ck_pf" 2>/dev/null | tr -d '[:space:]')"
+        case "$_ck_v" in dtbo|kernel|coexist) _ck_pol="$_ck_v" ;; esac
+    fi
+    if [ "$_ck_pol" = "dtbo" ]; then
+        if ( ACE6_ENGINE_POLICY=dtbo; . "$_ck_dir/lib/env.sh"; engine_select >/dev/null 2>&1; [ "$ENGINE" = "dtbo" ] ); then
+            mkdir -p "$LOG_DIR" 2>/dev/null
+            echo "[$(date '+%F %T')] engine: yield to ChargeKit dtbo (engine_policy=dtbo, ChargeKit eligible)" >> "$LOG_DIR/engine-yield.log" 2>/dev/null
+            exit 0
+        fi
+    fi
+fi
+
 # Ace6 ChargeKit：PD/QC 27W（WIRED_ICL SPEC_VOTER 抬升）。
 # 默认只对 Ace 6（PLQ110/OP6113L1/ktm/ossi）开启；写入 $MODDIR/pdqc_27w 0 可关闭，1 可强制开启。
 # 其他机型默认关闭，避免未验证机型被抬高 PD/QC 输入限流。

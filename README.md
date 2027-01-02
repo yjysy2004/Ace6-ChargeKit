@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.4.8-ace6.53`（新增引擎未运行时的 dtbo 回退；obk v1.0.3 musl；整体重编三包；Ace6 参数不变；真机未验证）
+- 版本：`v1.4.9-ace6.54`（分区优先默认 + engine_policy 开关、引擎让位、内核优先自动还原 dtbo；obk v1.0.3 musl；整体重编三包；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.8-ace6.53（全功能）与 v1.4.8-lite-ace6.53（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.9-ace6.54（全功能）与 v1.4.9-lite-ace6.54（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -310,7 +310,10 @@ BL_SOURCE=cmdline
   - [`docs/device-matrix-battery-kit-reference.md`](docs/device-matrix-battery-kit-reference.md)：battery-kit v1.0.2 的 8 机型/17 设备 ID 参数参考（上游无 LICENSE、未验证，不参与运行期）；unthrottle 没有机型表；两上游都没有可直接用的“其他机型 QC/PD + PPS 55W”通用规则。Ace 6 当前参数不变。
 
 - cvchg 引擎**不写分区**；ChargeKit dtbo 模块只检测与让位。cvchg 的 GPL 源码在仓库 `engine/`，作为独立引擎 ZIP 发布，不混入 ChargeKit 的模块包。
-- **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：检测到 cvchg **正在运行**（`/sys/module/cvchg` 存在，或 `installed` 且控制器锁 `logs/.cvchg.lock` 存在）时本模块才进入内核引擎模式、不写 dtbo、不接管 voter；若 cvchg 只安装了但 ko 未加载且控制器未运行，则回退 dtbo 路径（2027-01-02 起）。想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
+- **不要同时运行 ChargeKit 的 unthrottle 与 cvchg**：**引擎策略开关**（2027-01-02 起）：`/data/adb/modules/ace6_charge_kit/engine_policy`，内容 `dtbo`/`kernel`/`coexist`（默认 `dtbo`），改后需重启。
+- `dtbo`（默认，分区优先）：全功能走 dtbo；引擎 `service.sh` 读到该策略且 ChargeKit 可写 dtbo 时**自行让位**（不加载 ko、不启动看守），避免双写 voter / DT 上限被引擎当 cap。纯引擎（无 ChargeKit 或 ChargeKit 被禁用）仍正常跑，供越狱/临时 root。
+- `kernel`（内核优先）：只要 cvchg 模块在（installed/running）就让位给引擎，ChargeKit 不写 dtbo；若之前写过 dtbo，启动时会自动尝试还原为原厂（当前 boot 仍用旧 DT，需重启；失败会写日志提示）。`coexist` 当前等同 `kernel`，真正“dtbo 静态项 + 内核动态项”共存见文档。
+- BL 锁定/越狱时仍由内核引擎接管（ChargeKit 无写权限），Lite 检测 cvchg 即拒绝/停用。想用 ChargeKit unthrottle 就不要再让 cvchg 接管，二选一。
 - 临时 root（SukiSU LKM 活载）没有开机自启，这个不在本模块处理范围（暂不处理）；临时 root 下本模块只安装、不写 dtbo、不投票。
 - **属性伪装（oh_my_keymint 等）不再误判**：只 resetprop `ro.boot.verifiedbootstate` / `ro.boot.flash.locked` 成 green/1，而 `/proc/cmdline` 仍是 `oplusboot.verifiedbootstate=orange` 时，判 `unlocked` + `PROPS_SPOOFED=1`，继续走 dtbo；只有 cmdline 明确 green/锁定证据才判 `locked`（内核引擎模式）。`vendor.boot.verifiedbootstate` 不参与判定。
 - cmdline 与属性都读不到，或 cmdline 内部冲突（orange + `flash.locked=1` 等）才判 `unknown`，同样不写 dtbo。

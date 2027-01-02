@@ -1,3 +1,10 @@
+# v1.4.9-ace6.54（分区优先默认 + engine_policy 开关）
+
+- 默认分区优先：全功能走 dtbo，引擎让位；`engine_policy=kernel` 切内核优先（模块存在即让位，自动尝试还原 dtbo）。
+- 修复审计 P0 test-service 挂起与 dtbo 残留/cap 风险；三包重编；真机未验收。
+
+---
+
 # v1.4.8-ace6.53（引擎未运行时 dtbo 回退）
 
 - 全功能 ChargeKit：cvchg `installed` 但未运行（无 sysfs、无控制器锁）→ 回退 dtbo；只有运行中才让位内核。engine 门禁 377 项通过。

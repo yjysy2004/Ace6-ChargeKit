@@ -253,10 +253,30 @@ cvchg_detect() {
     fi
 }
 
+# 策略开关：/data/adb/modules/ace6_charge_kit/engine_policy
+#   dtbo（默认）分区优先：全功能走 dtbo；引擎 service 启动时检测到本策略会自行让位。
+#   kernel       内核优先：检测到 cvchg 模块（installed/running）就让位给引擎，ChargeKit 不写 dtbo。
+#   coexist      预留：当前等同 kernel（真正“dtbo 静态项 + 内核动态项”共存见 docs）。
+# 可用 ACE6_ENGINE_POLICY 或 ACE6_ENGINE_POLICY_FILE 覆盖（测试/临时）。
+engine_policy_read() {
+    _ep=dtbo
+    if [ -n "${ACE6_ENGINE_POLICY:-}" ]; then
+        _ep="$ACE6_ENGINE_POLICY"
+    else
+        _epf="${ACE6_ENGINE_POLICY_FILE:-${MODDIR:-/data/adb/modules/ace6_charge_kit}/engine_policy}"
+        if [ -f "$_epf" ]; then
+            _v="$(head -n 1 "$_epf" 2>/dev/null | tr -d '[:space:]')"
+            case "$_v" in dtbo|kernel|coexist) _ep="$_v" ;; esac
+        fi
+    fi
+    case "$_ep" in dtbo|kernel|coexist) ;; *) _ep=dtbo ;; esac
+    echo "$_ep"
+}
+
 # 选择引擎并设置全部门禁变量（不写任何文件）。判定顺序：
-#   jailbreak → bl-locked → bl-unknown → cvchg-present → dtbo/bl-unlocked
+#   jailbreak → bl-locked → bl-unknown → policy=dtbo → cvchg-present(kernel/coexist) → dtbo
 # 设置：ENGINE ENGINE_REASON BL_STATE VB_STATE FLASH_LOCKED PROPS_SPOOFED
-#       BL_SOURCE JAILBREAK CVCHG_STATE KERNEL_ENGINE DTBO_WRITE_ALLOWED
+#       BL_SOURCE JAILBREAK CVCHG_STATE KERNEL_ENGINE DTBO_WRITE_ALLOWED ENGINE_POLICY
 engine_select() {
     bl_detect
     cvchg_detect
@@ -265,6 +285,7 @@ engine_select() {
     else
         JAILBREAK=0
     fi
+    ENGINE_POLICY="$(engine_policy_read)"
     case "$CVCHG_STATE" in
         running|installed) KERNEL_ENGINE=cvchg ;;
         *) KERNEL_ENGINE=missing ;;
@@ -278,13 +299,15 @@ engine_select() {
     elif [ "$BL_STATE" != "unlocked" ]; then
         ENGINE=kernel
         ENGINE_REASON=bl-unknown
-    elif [ "$CVCHG_STATE" = "running" ] || \
-         { [ "$CVCHG_STATE" = "installed" ] && [ -e "${ACE6_CVCHG_MODULE_DIR:-/data/adb/modules/cvchg}/logs/.cvchg.lock" ]; }; then
+    elif [ "$ENGINE_POLICY" = "dtbo" ]; then
+        # 分区优先（默认）：即使 cvchg 运行也走 dtbo；引擎 service 会读到本策略并让位。
+        # 若引擎不按策略让位（旧版/被篡改），属于部署异常，详见 docs。
+        ENGINE=dtbo
+        ENGINE_REASON=bl-unlocked
+    elif [ "$CVCHG_STATE" != "missing" ]; then
+        # 内核优先/共存：只要 cvchg 模块在（即使尚未启动）就让位，避免竞态先写 dtbo。
         ENGINE=kernel
         ENGINE_REASON=cvchg-present
-    # dtbo 回退（2027-01-02）：cvchg 模块已安装但内核模块未加载、控制器也未运行
-    # （无 /sys/module/cvchg、无 logs/.cvchg.lock）时不让位，走分区路径；
-    # 一旦引擎真正运行，仍让位给内核，避免双写 voter。
     else
         ENGINE=dtbo
         ENGINE_REASON=bl-unlocked

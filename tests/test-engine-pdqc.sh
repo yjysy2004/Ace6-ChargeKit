@@ -47,6 +47,8 @@ grep -q 'PDQC_PARAM' "$WATCH" && grep -q 'PDQC_BATT_DIR' "$WATCH" || fail "watch
 grep -q 'pdqc-watch.pid' "$WATCH" || fail "watcher pidfile missing"
 grep -q '/proc/\$old/cmdline' "$WATCH" || fail "watcher must verify pidfile PID identity"
 grep -q '.cvchg.lock' "$WATCH" || fail "watcher must gate on controller lock"
+grep -q 'engine_policy_read' "$ROOT/src/module/lib/env.sh" || fail "engine policy switch missing"
+grep -q 'yield to ChargeKit dtbo' "$SVC" || fail "engine service yield missing"
 grep -q 'ENGINE_RUST_BIN' "$ROOT/build-engine.sh" && grep -q 'NOT compatible with the PD/QC hook' "$ROOT/build-engine.sh" || fail "build-engine fallback must be disabled"
 grep -q 'cvchg_detect' "$ROOT/src/lite/lib/env.sh" && grep -q 'cvchg-present' "$ROOT/src/lite/lib/env.sh" || fail "Lite must detect cvchg"
 grep -q 'cvchg-present' "$ROOT/src/lite/customize.sh" || fail "Lite installer must reject cvchg"
@@ -134,6 +136,50 @@ finally:
 print('watcher behaviour: wait-for-param / battery_log / debounce / TERM-cleanup OK')
 WATCHTEST
 
+echo "== behavioural: engine yields to ChargeKit dtbo policy / runs otherwise =="
+python3 - "$SVC" "$ROOT/src/module/lib/env.sh" <<'PYTEST'
+import os, subprocess, sys, tempfile
+svc, envsh = sys.argv[1], sys.argv[2]
+root = tempfile.mkdtemp(prefix='eng-yield-')
+eng = os.path.join(root, 'eng'); os.makedirs(os.path.join(eng, 'bin'))
+os.makedirs(os.path.join(eng, 'logs'))
+stub = os.path.join(eng, 'bin', 'cvchg')
+runmark = os.path.join(root, 'ran')
+open(stub, 'w').write('#!/bin/sh\necho x >> "$RUNMARK"\nexit 0\n')
+os.chmod(stub, 0o755)
+import shutil; shutil.copy(svc, os.path.join(eng, 'service.sh'))
+ck = os.path.join(root, 'ck'); os.makedirs(os.path.join(ck, 'lib'))
+shutil.copy(envsh, os.path.join(ck, 'lib', 'env.sh'))
+gp = os.path.join(root, 'getprop'); open(gp, 'w').write('#!/bin/sh\nexit 0\n'); os.chmod(gp, 0o755)
+cmd = os.path.join(root, 'cmd'); open(cmd, 'w').write('androidboot.verifiedbootstate=orange androidboot.flash.locked=0\n')
+def run(policy=None, locked=False, noc=False):
+    for f in (runmark,):
+        try: os.unlink(f)
+        except FileNotFoundError: pass
+    ypath = os.path.join(eng, 'logs', 'engine-yield.log')
+    try: os.unlink(ypath)
+    except FileNotFoundError: pass
+    pf = os.path.join(ck, 'engine_policy')
+    try: os.unlink(pf)
+    except FileNotFoundError: pass
+    if policy: open(pf, 'w').write(policy + '\n')
+    open(cmd, 'w').write('androidboot.verifiedbootstate=green\n' if locked else 'androidboot.verifiedbootstate=orange androidboot.flash.locked=0\n')
+    e = dict(os.environ, MODDIR=eng, ACE6_CHARGEKIT_DIR=ck, ACE6_GETPROP=gp, ACE6_CMDLINE_FILE=cmd,
+             ACE6_CVCHG_MODULE_DIR=os.path.join(root, 'cvchg'), ACE6_CVCHG_SYSFS=os.path.join(root, 'cvchg-sys'), RUNMARK=runmark)
+    r = subprocess.run(['sh', os.path.join(eng, 'service.sh')], env=e, capture_output=True, text=True, timeout=20)
+    return r.returncode, os.path.exists(runmark), os.path.exists(ypath)
+rc, ran, yl = run()                     # default policy=dtbo, unlocked -> yield
+assert rc == 0 and not ran and yl, 'default dtbo policy: engine must yield'
+rc, ran, yl = run(policy='kernel')      # kernel policy -> engine runs
+assert rc == 0 and ran and not yl, 'kernel policy: engine must run'
+rc, ran, yl = run(locked=True)          # BL locked -> ChargeKit cannot dtbo -> engine runs
+assert rc == 0 and ran and not yl, 'BL locked: engine must run'
+shutil.rmtree(os.path.join(ck, 'lib'))
+rc, ran, yl = run()                     # no ChargeKit -> pure engine runs
+assert rc == 0 and ran and not yl, 'no ChargeKit: pure engine must run'
+print('engine yield behaviour: default dtbo / kernel policy / BL locked / no ChargeKit OK')
+PYTEST
+
 echo "== finite-state model: watcher =="
 python3 - <<'PY'
 PD={6,7,11,12}
@@ -153,22 +199,25 @@ PY
 echo "== finite-state model: engine selection (full vs Lite) =="
 python3 - <<'PY'
 bad=[]
-for bl in ('unlocked','locked','unknown'):
-    for jb in (0,1):
-        for cv in (0,1):
-            # ChargeKit full engine_select
-            if jb: eng,reason='kernel','jailbreak'
-            elif bl=='locked': eng,reason='kernel','bl-locked'
-            elif bl!='unlocked': eng,reason='kernel','bl-unknown'
-            elif cv: eng,reason='kernel','cvchg-present'
-            else: eng,reason='dtbo','bl-unlocked'
-            allow = eng=='dtbo'
-            if allow and (bl!='unlocked' or jb or cv): bad.append(('full wrote dtbo in blocked state',bl,jb,cv))
-            if not allow and eng!='kernel': bad.append(('full non-dtbo not kernel',bl,jb,cv))
-            # Lite install gate: only BL unlocked + no jailbreak; Lite does not check cvchg
-            lite_install = (bl=='unlocked' and not jb)
-            if lite_install and (bl!='unlocked' or jb): bad.append(('lite installed blocked',bl,jb,cv))
-            if (not lite_install) and bl=='unlocked' and not jb: bad.append(('lite rejected allowed',bl,jb,cv))
+for policy in ('dtbo','kernel','coexist'):
+    for bl in ('unlocked','locked','unknown'):
+        for jb in (0,1):
+            for cv in (0,1):
+                # ChargeKit full engine_select (2027-01-02 policy switch)
+                if jb: eng,reason='kernel','jailbreak'
+                elif bl=='locked': eng,reason='kernel','bl-locked'
+                elif bl!='unlocked': eng,reason='kernel','bl-unknown'
+                elif policy=='dtbo': eng,reason='dtbo','bl-unlocked'
+                elif cv: eng,reason='kernel','cvchg-present'
+                else: eng,reason='dtbo','bl-unlocked'
+                allow = eng=='dtbo'
+                if allow and (bl!='unlocked' or jb): bad.append(('full wrote dtbo in BL/jb blocked state',policy,bl,jb,cv))
+                if policy=='kernel' and cv and eng!='kernel': bad.append(('kernel policy did not yield',bl,jb,cv))
+                if policy=='dtbo' and not jb and bl=='unlocked' and eng!='dtbo': bad.append(('dtbo policy not dtbo',bl,jb,cv))
+                # Lite install gate: BL unlocked + no jailbreak + cvchg absent (2027-01-02 detection)
+                lite_install = (bl=='unlocked' and not jb and not cv)
+                if lite_install and (bl!='unlocked' or jb or cv): bad.append(('lite installed blocked',bl,jb,cv))
+                if (not lite_install) and bl=='unlocked' and not jb and not cv: bad.append(('lite rejected allowed',bl,jb,cv))
 if bad: raise SystemExit('FAIL: '+repr(bad[:4]))
 print('engine gate state-space: 0 violations')
 PY

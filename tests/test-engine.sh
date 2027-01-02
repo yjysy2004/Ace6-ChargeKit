@@ -32,6 +32,8 @@ export ACE6_CMDLINE_FILE="$T/cmdline"
 export ACE6_CVCHG_MODULE_DIR="$T/cvmod"
 export ACE6_CVCHG_SYSFS="$T/cvmod-sys"
 export ACE6_GETPROP="$T/bin/getprop"
+# 既有用例按“内核优先”基线；dtbo 默认策略在文末单独覆盖。
+export ACE6_ENGINE_POLICY=kernel
 
 props() { : > "$FAKE_PROPS"; for kv in "$@"; do printf '%s\n' "$kv" >> "$FAKE_PROPS"; done; }
 cmdline() { : > "$ACE6_CMDLINE_FILE"; printf '%s\n' "$*" >> "$ACE6_CMDLINE_FILE"; }
@@ -176,13 +178,13 @@ expect_dtbo
 expect JAILBREAK 0
 expect BL_SOURCE cmdline
 
-# ---- 8. cvchg installed but not running -> dtbo fallback; with controller lock -> kernel ----
+# ---- 8. policy=kernel: cvchg installed (even not yet running) yields; no dtbo race ----
 reset_env
 cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
 : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
-run_engine "cvchg installed but not running (bin/cvchg) -> dtbo fallback"
-expect_dtbo
+run_engine "cvchg installed, policy=kernel -> kernel/cvchg-present"
+expect_kernel cvchg-present
 expect CVCHG_STATE installed
 expect KERNEL_ENGINE cvchg
 expect JAILBREAK 0
@@ -194,16 +196,16 @@ reset_env
 cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
 : > "$ACE6_CVCHG_MODULE_DIR/bin/ko"
-run_engine "cvchg installed but not running (bin/ko) -> dtbo fallback"
-expect_dtbo
+run_engine "cvchg installed (bin/ko), policy=kernel -> kernel"
+expect_kernel cvchg-present
 expect CVCHG_STATE installed
 expect KERNEL_ENGINE cvchg
-# installed + controller lock -> engine actually running (userspace-only) -> yield
+# installed + controller lock -> kernel too
 reset_env
 cmdline 'androidboot.verifiedbootstate=orange'
 mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin" "$ACE6_CVCHG_MODULE_DIR/logs/.cvchg.lock"
 : > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
-run_engine "cvchg installed + controller lock -> kernel"
+run_engine "cvchg installed + controller lock, policy=kernel -> kernel"
 expect_kernel cvchg-present
 expect CVCHG_STATE installed
 expect KERNEL_ENGINE cvchg
@@ -635,6 +637,45 @@ printf '%s\n' "$OUT" | grep -qx 'PROPS_SPOOFED=1' && ok || bad "engine-status ke
 printf '%s\n' "$OUT" | grep -qx 'BL_SOURCE=cmdline' && ok || bad "engine-status keymint source"
 printf '%s\n' "$OUT" | grep -qx 'FLASH_LOCKED=0' && ok || bad "engine-status keymint effective flash"
 printf '%s\n' "$OUT" | grep -qx 'VB_STATE=orange' && ok || bad "engine-status keymint vb"
+
+# ---- policy=dtbo (default): partition first; engine yields on its side ----
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_SYSFS"
+ACE6_ENGINE_POLICY=dtbo run_engine "policy=dtbo + cvchg running -> dtbo"
+expect_dtbo
+expect CVCHG_STATE running
+expect KERNEL_ENGINE cvchg
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_MODULE_DIR/bin"
+: > "$ACE6_CVCHG_MODULE_DIR/bin/cvchg"
+ACE6_ENGINE_POLICY=dtbo run_engine "policy=dtbo + cvchg installed -> dtbo"
+expect_dtbo
+expect CVCHG_STATE installed
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_SYSFS"
+ACE6_ENGINE_POLICY=dtbo KSU_LATE_LOAD=1 run_engine "policy=dtbo + jailbreak -> kernel"
+expect_kernel jailbreak
+reset_env
+cmdline 'androidboot.verifiedbootstate=green'
+mkdir -p "$ACE6_CVCHG_SYSFS"
+ACE6_ENGINE_POLICY=dtbo run_engine "policy=dtbo + BL locked -> kernel"
+expect_kernel bl-locked
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+ACE6_ENGINE_POLICY=dtbo run_engine "policy=dtbo + no cvchg -> dtbo"
+expect_dtbo
+# file override
+reset_env
+cmdline 'androidboot.verifiedbootstate=orange'
+mkdir -p "$ACE6_CVCHG_SYSFS"
+printf 'kernel\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file=kernel -> kernel"
+expect_kernel cvchg-present
+# invalid value defaults to dtbo
+printf 'bogus\n' > "$T/policy"; ACE6_ENGINE_POLICY= ACE6_ENGINE_POLICY_FILE="$T/policy" run_engine "policy file bogus -> dtbo"
+expect_dtbo
 
 echo "engine gate host simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

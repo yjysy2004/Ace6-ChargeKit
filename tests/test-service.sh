@@ -169,7 +169,7 @@ grep -q '不写 voter' "$T/run.log" && ok || bad "engine gate log should mention
 # cvchg installed -> engine=kernel/cvchg-present, still exits before touching voters
 mkdir -p "$T/cvchg/bin"
 : > "$T/cvchg/bin/cvchg"
-ACE6_CVCHG_MODULE_DIR="$T/cvchg" sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
+ACE6_ENGINE_POLICY=kernel ACE6_CVCHG_MODULE_DIR="$T/cvchg" sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1; rc=$?
 assert_eq "$rc" 0 "engine gate cvchg exit rc"
 [ ! -d "$STATE_DIR/runtime.lock" ] && ok || bad "engine gate acquired lock with cvchg installed"
 assert_eq "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" 0 "cvchg gate left PPS force_active untouched"
@@ -207,7 +207,7 @@ echo 30000 > "$SYS/class/thermal/thermal_zone2/temp"
 printf '0\n' > "$VT/PPS_CURR/force_active"; printf '100\n' > "$VT/PPS_CURR/force_val"
 printf '0\n' > "$VT/COOL_DOWN/force_active"; printf '100\n' > "$VT/COOL_DOWN/force_val"
 echo running > "$MOCK_HORAE"; : > "$MOCK_START_OK"
-ACE6_ENGINE_RECHECK_SEC=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1 &
+ACE6_ENGINE_POLICY=kernel ACE6_ENGINE_RECHECK_SEC=1 sh "$SVC/unthrottle/service.sh" >> "$T/svc.log" 2>&1 &
 p4=$!
 wait_for '[ -f "$STATE_DIR/runtime.lock/pid" ]' 20 && ok || bad "runtime switch: no lock"
 wait_for '[ "$(cat "$VT/PPS_CURR/force_active" 2>/dev/null)" = 1 ]' 30 && ok || bad "runtime switch: PPS not claimed"

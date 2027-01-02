@@ -35,7 +35,7 @@
 
 ## 4. 内核与分区共存（下一步统合方向）
 
-**已实现（2027-01-02）**：全功能 ChargeKit 仅在 cvchg 真正运行（`/sys/module/cvchg` 或控制器锁）时让位；`installed` 但未运行（ko 未加载、控制器未启动）时回退 dtbo 路径（`engine-select` 门禁 377 项测试通过）。
+**已实现（2027-01-02，v1.4.9）**：默认分区优先（`engine_policy=dtbo`）：ChargeKit 走 dtbo，引擎启动时自行让位；`engine_policy=kernel` 时内核优先（cvchg 模块存在即让位，启动时自动尝试还原 dtbo；`coexist` 预留）。`installed` 未运行回退已被策略开关取代；审计发现的 test-service 挂起、运行中切换残留与 DT 上限风险按此处理。
 
 - 当前：GPL 引擎（cvchg fork）负责内核侧动态控制；ChargeKit dtbo 负责静态分区参数；全功能 ChargeKit 在检测到引擎时让位，避免双写 voter。
 - 下一阶段可按分工共存：

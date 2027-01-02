@@ -53,6 +53,18 @@ if [ "$ENGINE" != "dtbo" ]; then
     else
         log "引擎门禁：原因=$(engine_reason_cn)，内核引擎=cvchg 缺失（未检测到）；本模块不写 dtbo、不启动 unthrottle/守护，跳过服务；请先安装 cvchg"
     fi
+    # 内核优先且本模块此前写过 dtbo：引擎会读 DT 里的 UFCS/PPS 上限，静态规则可能变成它的 cap。
+    # 自动把 dtbo 还原为原厂（当前 boot 仍用旧 DT，需重启才让内核看到原厂值）；失败则提示手动还原。
+    if [ "$ENGINE_REASON" = "cvchg-present" ] && [ "$BL_STATE" = "unlocked" ] && [ "$JAILBREAK" = "0" ] && [ -x "$OBK" ]; then
+        if "$OBK" --profiles "$PROF" --root "$DATA" prof list 2>/dev/null | grep -q '已写入 dtbo'; then
+            log "引擎门禁：内核优先且 dtbo 仍为本模块修改版，尝试还原为原厂（当前 boot 仍用旧 DT，重启后生效）"
+            if sh "$MODDIR/bin/dtbo-guard.sh" pre-revert >/dev/null 2>&1 && "$OBK" --profiles "$PROF" --root "$DATA" prof revert >>"$LOG" 2>&1; then
+                log "引擎门禁：dtbo 还原已执行；请重启让内核读取原厂 DT"
+            else
+                log "引擎门禁：dtbo 还原失败或缺少备份；请手动从 WebUI/fastboot 还原后再让引擎接管"
+            fi
+        fi
+    fi
     exit 0
 fi
 
