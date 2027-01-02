@@ -16,9 +16,9 @@
 
 - 作者：`yjysy2004`
 - 许可证：**GPL-2.0-only**（见 [LICENSE](LICENSE)；2027-01-02 起）
-- 版本：`v1.4.4-ace6.49`（WebUI 左右滑动切页 + 切页降载：先切 DOM 再延迟加载、系统/恒压日志缓存与命令合并、进功能页不再强制重读引擎；Ace6 参数不变；真机未验证）
+- 版本：`v1.4.5-ace6.50`（整体重编：全功能/Lite/纯 GPL 引擎同批；Lite 检测 cvchg/引擎并拒绝同装；Ace6 参数不变；真机未验证）
 - 适用机型：PLQ110（一加 Ace 6）
-- 状态：**v1.4.4-ace6.49（全功能）与 v1.4.4-lite-ace6.49（Lite）**，同一 Release 页提供两版。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
+- 状态：**v1.4.5-ace6.50（全功能）与 v1.4.5-lite-ace6.50（Lite）**，同一 Release 页提供两版；另有纯 GPL 引擎 `v2.6.0-beta.1-ace6.1`。第一阶段可靠性修复：`.forced` 改为带 owner/boot_id/原始值的 `unthrottle/state/voters.conf`，拒绝接管系统已强制的 voter、外部改值时不清理；`temp_c` 拒绝负数/乱码/超范围，传感器异常释放全部强制；运行时锁防重复实例；旧版 `.forced` 只归档；配置白名单校验、非法配置保留上一有效值、WebUI 温度保存原子写入；卸载不再无条件清系统 voter 或恢复非本模块停止的 horae；覆盖升级保留旧 unthrottle 配置/state/`.forced` 并备份到 `/data/obk`；环境不匹配/过期时跳过服务。保留 v1.1.21 的温控兜底修复（关闭温控解限仍按 48/53°C 兜底、COOL_DOWN 只随 THERMAL_RELAX 剥离）。**Host 模拟测试 + service 级 + PPS 静态/解析 + DTBO guard 测试与 CI 通过；v1.1.26 增加 DTBO SHA 校验/配置迁移；2S 功率仍为估算；真机 PPS/APDO/11V/持续功率/DTBO 待验证**）。刷前备份原厂 dtbo。
 
 > 本仓库不是原创协议实现：前两个社区项目提供代码基础，`op13-cvchg` 为外部内核引擎/参考数据；本仓库做 PLQ110 适配与集成。
 > 首页先写清楚借鉴了谁，再写本仓库改了什么。
@@ -196,9 +196,9 @@ USB_TEMP_LIMIT=50
 - 旧版 `.forced` 升级时归档到 `state/archive/`，不自动清系统 force 值。
 - 修改温度或功率上限会显著增加发热与电池负荷，风险自担。
 
-## Lite 版（v1.4.4-lite-ace6.49，同一 Release）
+## Lite 版（v1.4.5-lite-ace6.50，同一 Release）
 
-同页另发 `Ace6-ChargeKit-Lite-v1.4.4-lite-ace6.49.zip`，给**已解锁 BL + 永久 root、但不刷本项目内核**的用户：
+同页另发 `Ace6-ChargeKit-Lite-v1.4.5-lite-ace6.50.zip`，给**已解锁 BL + 永久 root、但不刷本项目内核**的用户：
 
 - **仅 dtbo**：不包含 cvchg / 内核引擎切换，不提供“内核引擎接管”；不绑定内核版本/环境，不检查 stock/R2/uwu 白名单（任意内核只要 PLQ110 + dtbo 可读即可）。
 - **保留 BL + 越狱门禁**：BL 明确解锁才写 dtbo；BL 锁定/未知拒绝；保留 `KSU_LATE_LOAD` / `KSU_RUNTIME_MODE` 的越狱/临时 root 检测并拒绝。

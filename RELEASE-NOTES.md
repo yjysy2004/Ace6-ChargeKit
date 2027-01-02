@@ -1,3 +1,11 @@
+# v1.4.5-ace6.50（整体重编：全功能 + Lite + 纯 GPL 引擎）
+
+- 三包同批构建：ChargeKit 全功能、Lite、GPL 引擎（cvchg fork，5 KMI）；发布页同时提供。
+- Lite 检测 cvchg/引擎并拒绝同装；纯引擎保留给越狱/临时 root（行为同原版 cvchg + Ace6 PD/QC 27W）。
+- Ace6 dtbo 参数不变；versionCode 54；真机未验证。
+
+---
+
 # v1.4.4-ace6.49（切页降载 + 左右滑动）
 
 - WebUI 切页先切 DOM、下一帧后再加载数据；进功能页不再强制重读引擎；系统页/恒压日志缓存（15s/10s）与命令合并，减少 root shell 命令风暴。
